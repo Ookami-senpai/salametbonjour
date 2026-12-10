@@ -1,0 +1,14 @@
+{
+  "name": "Salam & Bonjour",
+  "short_name": "Salam Bonjour",
+  "description": "Apprendre le français au quotidien, à partir de zéro.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f6f0",
+  "theme_color": "#f8f6f0",
+  "lang": "fr",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}
