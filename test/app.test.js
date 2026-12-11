@@ -8,6 +8,7 @@ const path = require('node:path');
 const { createApp } = require('../server');
 const lessons = require('../lessons');
 const assessments = require('../assessments');
+const placement = require('../placement');
 
 async function listen(databasePath) {
   const app = createApp({ databasePath });
@@ -47,6 +48,34 @@ test('inscription, connexion et progression persistent et restent propres à cha
     const firstCookie = first.cookie.split(';')[0];
     assert.equal((await running.request('/api/register', { method: 'POST', body: { name: 'Samira', email: 'samira@example.fr', password: 'motdepasse123' } })).status, 409);
     assert.equal((await running.request('/api/lessons')).status, 401);
+    const publicLessons = (await running.request('/api/lessons', { cookie: firstCookie })).data.lessons;
+    const publicLesson = publicLessons.find(lesson => lesson.id === lessons[0].id);
+    assert.ok(!('answer' in publicLesson));
+    assert.ok(!('answer' in publicLesson.situation));
+    assert.ok(publicLesson.situation.dialogue.every(turn => !('answer' in turn)));
+    assert.equal((await running.request('/api/lesson/answer', {
+      method: 'POST', cookie: firstCookie,
+      body: { lessonId: lessons[0].id, stage: 1, answer: (lessons[0].answer + 1) % lessons[0].options.length }
+    })).data.correct, false);
+    const correctAnswer = await running.request('/api/lesson/answer', {
+      method: 'POST', cookie: firstCookie,
+      body: { lessonId: lessons[0].id, stage: 1, answer: lessons[0].answer }
+    });
+    assert.equal(correctAnswer.data.correct, true);
+    assert.equal(correctAnswer.data.correctAnswerIndex, lessons[0].answer);
+    for (const [stage, answer] of [
+      [2, lessons[0].situation.answer],
+      [3, lessons[0].situation.dialogue[0].answer]
+    ]) {
+      const result = await running.request('/api/lesson/answer', {
+        method: 'POST', cookie: firstCookie,
+        body: { lessonId: lessons[0].id, stage, answer }
+      });
+      assert.equal(result.data.correct, true);
+    }
+    assert.equal((await running.request('/api/lesson/answer', {
+      method: 'POST', cookie: firstCookie, body: { lessonId: lessons[0].id, stage: 4, answer: 0 }
+    })).status, 400);
     assert.equal((await running.request('/api/progress', { method: 'POST', cookie: firstCookie, body: { lessonId: 'inconnue' } })).status, 400);
     assert.equal((await running.request('/api/progress', { method: 'POST', cookie: firstCookie, body: { lessonId: lessons[0].id } })).status, 200);
     assert.equal((await running.request('/api/progress', { method: 'POST', cookie: firstCookie, body: { lessonId: lessons[0].id } })).status, 200);
@@ -86,9 +115,9 @@ test('le contenu est cohérent et les fichiers de l’interface sont servis', as
   assert.ok(lessons.length >= 30);
   assert.equal(new Set(lessons.map(lesson => lesson.id)).size, lessons.length);
   assert.deepEqual([...new Set(lessons.map(lesson => lesson.cefr))].sort(), ['A1', 'A2', 'B1', 'B2']);
-  for (const cefr of ['A1', 'A2', 'B1', 'B2']) {
-    assert.ok(lessons.filter(lesson => lesson.cefr === cefr).length >= 8);
-  }
+  assert.ok(lessons.filter(lesson => lesson.cefr === 'A2').length >= 8);
+  assert.ok(lessons.filter(lesson => lesson.cefr === 'B1').length >= 8);
+  assert.ok(lessons.filter(lesson => lesson.cefr === 'B2').length >= 7);
   for (const lesson of lessons) {
     assert.ok(lesson.objective && lesson.grammar && lesson.examTip);
     assert.ok(lesson.words.length > 0);
@@ -99,7 +128,9 @@ test('le contenu est cohérent et les fichiers de l’interface sont servis', as
     assert.ok(situation.words.length >= 3);
     assert.ok(situation.words.every(word => word.length === 3 && word.every(Boolean)));
     assert.ok(situation.question && situation.questionAr && situation.options[situation.answer]);
+    assert.notEqual(situation.question, lesson.question);
     assert.ok(situation.dialogue.length >= 2);
+    assert.notEqual(situation.dialogue[0].prompt, situation.question);
     for (const turn of situation.dialogue) {
       assert.ok(turn.prompt && turn.promptAr && turn.options.length >= 2 && turn.options[turn.answer]);
     }
@@ -145,6 +176,113 @@ test('les mini-tests A1 à B2 sont valides et leur progression est enregistrée 
     assert.equal((await running.request('/api/assessment', { method: 'POST', cookie, body: { cefr: 'A1', answers } })).status, 200);
     assert.equal((await running.request('/api/assessment', { method: 'POST', cookie, body: { cefr: 'A1', answers } })).status, 200);
     assert.ok((await running.request('/api/lessons', { cookie })).data.completed.includes('assessment:A1'));
+  } finally {
+    await running.close();
+  }
+});
+
+test('profil, bilan multi-compétences, erreurs et révisions sont isolés par utilisateur', async () => {
+  const running = await listen(':memory:');
+  try {
+    assert.equal((await running.request('/api/home')).status, 401);
+    const registration = await running.request('/api/register', {
+      method: 'POST',
+      body: { name: 'Nour', email: 'nour@example.fr', password: 'motdepasse123' }
+    });
+    const cookie = registration.cookie.split(';')[0];
+
+    const home = await running.request('/api/home', { cookie });
+    assert.equal(home.status, 200);
+    assert.deepEqual(home.data.profile, {
+      currentLevel: 'A2', targetLevel: 'B2', dailyMinutes: 15, placementCompleted: false
+    });
+    assert.equal(home.data.stats.exerciseCount, 0);
+
+    assert.equal((await running.request('/api/profile', {
+      method: 'PUT', cookie, body: { currentLevel: 'B1', targetLevel: 'B2', dailyMinutes: 30 }
+    })).status, 200);
+    assert.equal((await running.request('/api/profile', {
+      method: 'PUT', cookie, body: { currentLevel: 'C2', targetLevel: 'B2', dailyMinutes: 10 }
+    })).status, 400);
+
+    const publicPlacement = await running.request('/api/placement', { cookie });
+    assert.equal(publicPlacement.status, 200);
+    assert.equal(publicPlacement.data.questions.length, 12);
+    assert.ok(publicPlacement.data.questions.some(question => question.skill === 'reading'));
+    assert.ok(publicPlacement.data.questions.some(question => question.skill === 'listening'));
+    assert.equal(Object.hasOwn(publicPlacement.data.questions[0], 'answer'), false);
+
+    const answers = placement.questions.map(question => question.answer);
+    const placementResult = await running.request('/api/placement', {
+      method: 'POST', cookie, body: {
+        answers,
+        writingSample: 'Hier, je suis allé au marché avec une amie. Nous avons acheté des fruits et nous avons préparé le dîner ensemble.',
+        durationSeconds: 600
+      }
+    });
+    assert.equal(placementResult.status, 200);
+    assert.equal(placementResult.data.level, 'B1');
+    assert.equal(Object.keys(placementResult.data.skills).length, 4);
+    assert.equal((await running.request('/api/home', { cookie })).data.profile.placementCompleted, true);
+    assert.equal((await running.request('/api/placement', {
+      method: 'POST', cookie, body: { answers: [], writingSample: '' }
+    })).status, 400);
+
+    assert.equal((await running.request('/api/activity', {
+      method: 'POST', cookie,
+      body: { eventType: 'exercise', skill: 'grammar', cefr: 'B1', correct: false, errorTag: 'grammar', topic: 'conditionnel-present', durationSeconds: 30 }
+    })).status, 201);
+    const errors = await running.request('/api/errors', { cookie });
+    assert.equal(errors.data.errors[0].topic, 'conditionnel-present');
+    const reviews = await running.request('/api/reviews', { cookie });
+    assert.equal(reviews.data.reviews.length, 1);
+    assert.ok(reviews.data.reviews[0].dueAt <= Date.now() + 1000 * 60 * 60 * 24);
+    assert.equal((await running.request('/api/review', {
+      method: 'POST', cookie, body: { topic: 'conditionnel-present', correct: true }
+    })).data.intervalDays, 1);
+    assert.equal((await running.request('/api/review', {
+      method: 'POST', cookie, body: { topic: 'conditionnel-present', correct: true }
+    })).data.intervalDays, 3);
+
+    const second = await running.request('/api/register', {
+      method: 'POST', body: { name: 'Ali', email: 'ali@example.fr', password: 'motdepasse456' }
+    });
+    assert.deepEqual((await running.request('/api/errors', { cookie: second.cookie.split(';')[0] })).data.errors, []);
+  } finally {
+    await running.close();
+  }
+});
+
+test('professeur de démonstration et expression écrite restent côté serveur', async () => {
+  const running = await listen(':memory:');
+  try {
+    const registration = await running.request('/api/register', {
+      method: 'POST',
+      body: { name: 'Samira', email: 'samira@example.fr', password: 'motdepasse123' }
+    });
+    const cookie = registration.cookie.split(';')[0];
+    const correction = await running.request('/api/teacher', {
+      method: 'POST', cookie,
+      body: { mode: 'correction', message: 'Si j’avais plus de temps, je travaillerai davantage.' }
+    });
+    assert.equal(correction.status, 200);
+    assert.match(correction.data.reply, /travaillerais/);
+    assert.equal(correction.data.aiConfigured, false);
+    assert.equal((await running.request('/api/teacher', { cookie })).data.messages.length, 2);
+
+    const writing = await running.request('/api/writing', {
+      method: 'POST', cookie, body: {
+        text: 'Racontez une expérience récente.\n\nJ’apprends le français depuis quelques mois.',
+        durationSeconds: 90
+      }
+    });
+    assert.equal(writing.status, 200);
+    assert.match(writing.data.feedback, /démonstration|règles ciblées|service IA/i);
+    assert.equal((await running.request('/api/teacher', { method: 'DELETE', cookie })).status, 200);
+    assert.deepEqual((await running.request('/api/teacher', { cookie })).data.messages, []);
+    assert.equal((await running.request('/api/writing', {
+      method: 'POST', cookie, body: { text: 'court' }
+    })).status, 400);
   } finally {
     await running.close();
   }

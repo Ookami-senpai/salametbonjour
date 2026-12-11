@@ -1,11 +1,11 @@
 {
-  "name": "Salam & Bonjour",
-  "short_name": "Salam Bonjour",
-  "description": "Progressez du niveau A1 au B2 en français.",
+  "name": "Français+",
+  "short_name": "Français+",
+  "description": "Un parcours personnalisé de français du niveau A2 au B2.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fbf8fc",
-  "theme_color": "#fbf8fc",
+  "background_color": "#f7f8fc",
+  "theme_color": "#f7f8fc",
   "lang": "fr",
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },

@@ -24,6 +24,46 @@ const sqliteSchema = `
     completed_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, lesson_id)
   );
+  CREATE TABLE IF NOT EXISTS learner_profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    current_level TEXT NOT NULL DEFAULT 'A2',
+    target_level TEXT NOT NULL DEFAULT 'B2',
+    daily_minutes INTEGER NOT NULL DEFAULT 15,
+    placement_completed INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS learning_events (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event_type TEXT NOT NULL,
+    skill TEXT NOT NULL,
+    cefr TEXT NOT NULL,
+    is_correct INTEGER,
+    error_tag TEXT,
+    topic TEXT,
+    duration_seconds INTEGER NOT NULL DEFAULT 0,
+    payload_json TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS learning_events_user_created_idx ON learning_events (user_id, created_at);
+  CREATE TABLE IF NOT EXISTS review_items (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    topic TEXT NOT NULL,
+    repetitions INTEGER NOT NULL DEFAULT 0,
+    interval_days INTEGER NOT NULL DEFAULT 0,
+    due_at INTEGER NOT NULL,
+    last_result INTEGER,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, topic)
+  );
+  CREATE TABLE IF NOT EXISTS teacher_messages (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
 `;
 
 // RLS without policies blocks Supabase's public Data API; the server's database role still has access.
@@ -48,9 +88,53 @@ const postgresSchema = `
     completed_at BIGINT NOT NULL,
     PRIMARY KEY (user_id, lesson_id)
   );
+  CREATE TABLE IF NOT EXISTS learner_profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    current_level TEXT NOT NULL DEFAULT 'A2',
+    target_level TEXT NOT NULL DEFAULT 'B2',
+    daily_minutes INTEGER NOT NULL DEFAULT 15,
+    placement_completed INTEGER NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS learning_events (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event_type TEXT NOT NULL,
+    skill TEXT NOT NULL,
+    cefr TEXT NOT NULL,
+    is_correct INTEGER,
+    error_tag TEXT,
+    topic TEXT,
+    duration_seconds INTEGER NOT NULL DEFAULT 0,
+    payload_json TEXT,
+    created_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS learning_events_user_created_idx ON learning_events (user_id, created_at);
+  CREATE TABLE IF NOT EXISTS review_items (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    topic TEXT NOT NULL,
+    repetitions INTEGER NOT NULL DEFAULT 0,
+    interval_days INTEGER NOT NULL DEFAULT 0,
+    due_at BIGINT NOT NULL,
+    last_result INTEGER,
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (user_id, topic)
+  );
+  CREATE TABLE IF NOT EXISTS teacher_messages (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at BIGINT NOT NULL
+  );
   ALTER TABLE users ENABLE ROW LEVEL SECURITY;
   ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
   ALTER TABLE progress ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE learner_profiles ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE learning_events ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE review_items ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE teacher_messages ENABLE ROW LEVEL SECURITY;
 `;
 
 function openSqlite(databasePath) {

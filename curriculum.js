@@ -275,15 +275,15 @@ function makeSituation(course) {
     title: `Pratiquer : ${course.title.toLocaleLowerCase('fr-FR')}`,
     titleAr: course.titleAr,
     words: course.words.slice(0, 3),
-    question: course.question,
-    questionAr: course.questionAr,
-    options: course.options,
-    answer: course.answer,
+    question: first[0],
+    questionAr: first[1],
+    options: [course.words[first[2]][0], course.words[(first[2] + 1) % course.words.length][0], distractor],
+    answer: 0,
     scene: course.scene,
     sceneAr: course.sceneAr,
     dialogue: [
-      { prompt: first[0], promptAr: first[1], options: [course.words[first[2]][0], course.words[(first[2] + 1) % course.words.length][0], distractor], answer: 0 },
-      { prompt: second[0], promptAr: second[1], options: [course.words[second[2]][0], course.words[(second[2] + 1) % course.words.length][0], distractor], answer: 0 }
+      { prompt: second[0], promptAr: second[1], options: [course.words[second[2]][0], course.words[(second[2] + 1) % course.words.length][0], distractor], answer: 0 },
+      { prompt: first[0], promptAr: first[1], options: [course.words[first[2]][0], course.words[(first[2] + 1) % course.words.length][0], distractor], answer: 0 }
     ]
   };
 }

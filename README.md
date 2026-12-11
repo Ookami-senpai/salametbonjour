@@ -1,46 +1,61 @@
-# Salam & Bonjour
+# Français+
 
-Application progressive d’apprentissage du français avec explications en arabe, 35 cours répartis sur les niveaux A1, A2, B1 et B2, écoute des mots, mini-tests écrits et oraux, création de compte, connexion et progression enregistrée.
+Français+ est une application progressive d’apprentissage du français destinée aux personnes non francophones. Le parcours s’organise autour des niveaux A2, A2+, B1, B1+ et B2, d’objectifs quotidiens et d’un suivi personnel. L’application est responsive et peut être installée comme PWA sur iOS et Android.
 
-Chaque cours présente un objectif, une notion de grammaire et un conseil de préparation, puis trois étapes : les bases, une situation et un dialogue guidé. Un mini-test final de cinq questions est proposé à chacun des quatre niveaux. Les exercices sont originaux et s’inspirent des compétences du CECRL ; ils ne reproduisent pas de sujets officiels, ne constituent pas une certification et ne garantissent pas la réussite à un examen.
+## Fonctionnalités actuelles
 
-La pratique orale compare la transcription de la reconnaissance vocale du navigateur à une phrase cible. Ce contrôle approximatif peut accepter ou refuser une phrase à tort ; il ne mesure pas avec précision les phonèmes, l’accent ou la prosodie et ne remplace pas l’avis d’un professeur. Quand la reconnaissance n’est pas disponible, l’application signale cette limite et permet de continuer. Selon l’appareil, la voix peut être traitée par le service vocal du navigateur ou du fabricant ; l’application n’enregistre ni ne stocke l’audio.
+- Création de compte, connexion et progression isolée par utilisateur.
+- Bilan initial avec questions de grammaire, lecture, écoute et vocabulaire, plus une courte production écrite.
+- Estimation prudente jusqu’au niveau B1 ; le bilan n’attribue pas automatiquement B1+ ou B2 à partir de QCM. Il ne remplace pas une évaluation humaine des quatre compétences.
+- Tableau de bord avec niveau actuel/cible, temps d’étude choisi, activités, régularité, difficultés détectées et révisions à faire.
+- Parcours et cours originaux organisés par niveau, avec exemples audio via synthèse vocale et exercices corrigés.
+- Exercices enregistrés et révisions espacées : une réponse incorrecte fait revenir la notion plus tôt.
+- Activité de compréhension orale avec synthèse vocale et texte de secours.
+- Expression écrite avec un retour de démonstration limité ou une correction par IA si un fournisseur est configuré.
+- Professeur conversationnel avec plusieurs modes. Sans service IA, un secours pédagogique reconnaît quelques erreurs ciblées et annonce clairement ses limites.
+- Historique du professeur supprimable dans les paramètres.
 
-## Lancer sur un ordinateur
+Les contenus s’inspirent du CECRL sans reprendre de sujets officiels. Ils ne constituent pas une certification. La reconnaissance de la prononciation n’est pas évaluée dans cette version.
 
-1. Installez [Node.js version 24 ou supérieure](https://nodejs.org/) si nécessaire.
+## Lancer en local
+
+1. Installez Node.js version 24 ou supérieure.
 2. Ouvrez un terminal dans ce dossier.
 3. Lancez `node server.js`.
-4. Ouvrez [http://localhost:3000](http://localhost:3000).
+4. Ouvrez <http://localhost:3000>.
 
-Laissez le terminal ouvert pendant l'utilisation ; `Ctrl+C` arrête le serveur. Il n'y a aucune dépendance à installer. Les comptes et la progression sont enregistrés dans le fichier local `data/app.sqlite` ; ne le partagez pas et pensez à le sauvegarder. La base n'est pas synchronisée entre plusieurs ordinateurs.
+Aucune installation supplémentaire n’est requise pour le mode local. Les comptes sont stockés dans `data/app.sqlite`. Pour exécuter les tests : `node --test`.
 
-Pour lancer les tests : `node --test`.
+Les nouvelles tables du profil et de la mémoire pédagogique sont créées de façon additive au démarrage. Les tables `users`, `sessions` et `progress` existantes ne sont ni supprimées ni réinitialisées.
 
-## Essayer sur un iPhone
+## Professeur IA facultatif
 
-L’application web progressive (PWA) s’ouvre sur iOS et Android dans un navigateur mobile et peut être ajoutée à l’écran d’accueil. Sur iPhone/iPad, ouvrez l’adresse HTTPS dans Safari puis **Partager → Sur l’écran d’accueil**. Sur Android, ouvrez-la dans Chrome puis choisissez **Installer l’application** ou **Ajouter à l’écran d’accueil**. L’application met en cache quelques fichiers d’interface, mais les comptes, les cours et la progression nécessitent une connexion réseau ; l’apprentissage complet hors connexion n’est pas disponible.
+Par défaut, aucun texte n’est transmis à un fournisseur externe : l’application utilise les réponses pédagogiques prédéfinies et limitées.
 
-Pour un essai temporaire sur un réseau Wi-Fi privé et de confiance uniquement, on peut lancer le serveur avec PowerShell :
+Pour activer un fournisseur compatible avec l’API OpenAI Chat Completions, configurez **côté serveur uniquement** :
 
-```powershell
-$env:HOST = "0.0.0.0"
-node server.js
-```
+- `AI_API_KEY` : clé secrète du fournisseur.
+- `AI_API_URL` : URL de l’API, facultative (par défaut `https://api.openai.com/v1/chat/completions`).
+- `AI_MODEL` : nom du modèle, facultatif (par défaut `gpt-4o-mini`).
 
-Ouvrez `http://ADRESSE-IP-DE-L-ORDINATEUR:3000` dans Safari sur l'iPhone connecté au même réseau. L'adresse IPv4 de l'ordinateur est indiquée par `ipconfig`. Le pare-feu peut demander une autorisation. **HTTP ne chiffre pas les mots de passe : utilisez exclusivement des comptes et mots de passe de test, jamais des identifiants réels.** Ne faites pas cet essai sur un réseau public.
+Ne placez jamais ces valeurs dans le code JavaScript public. Lorsqu’un fournisseur IA est configuré, la conversation ou le texte soumis à la correction lui est transmis ; l’interface l’indique à l’utilisateur. Configurez ses conditions de conservation et sa politique de confidentialité avant d’activer ce service.
 
-## Limites pédagogiques et techniques
+## Installer sur téléphone
 
-- La reconnaissance vocale du navigateur dépend de l’appareil, du navigateur, de la permission micro, du réseau et des services du fabricant. Les évaluations sont indicatives ; l’application ne certifie pas un niveau CECRL.
-- L’arabe utilisé est principalement l’arabe standard. Le contenu pédagogique et les traductions sont à faire relire par des enseignants et des locuteurs natifs avant un usage de formation officiel.
-- Il n'y a pas de récupération de mot de passe, de vérification d'adresse e-mail, de compte administrateur ni de sauvegarde automatique.
-- Il s'agit d'un prototype local, pas d'un service prêt à exposer publiquement. Avant une mise en ligne, prévoir notamment HTTPS, une politique de confidentialité, des sauvegardes, la protection des comptes et une revue de sécurité. Derrière un proxy HTTPS correctement configuré, démarrer avec `SECURE_COOKIES=true` pour activer l'attribut Secure des cookies. Ne jamais exposer directement le serveur HTTP sur Internet.
+Le site doit être servi en HTTPS pour l’installation PWA. Sur iPhone/iPad, ouvrez le site avec Safari puis **Partager → Sur l’écran d’accueil**. Sur Android, ouvrez-le avec Chrome puis choisissez **Installer l’application** ou **Ajouter à l’écran d’accueil**.
 
-## Déployer sur Render
+Quelques fichiers d’interface sont mis en cache. Les comptes, cours, activités et évaluations nécessitent une connexion réseau. La lecture audio utilise la synthèse vocale disponible sur l’appareil ; elle peut être absente ou proposer des voix différentes.
 
-Le fichier `render.yaml` fournit un Blueprint avec un service Web Node.js et une base PostgreSQL gratuite, configurés sur la branche `dev`. Dans Render : **New > Blueprint**, sélectionnez ce dépôt, puis acceptez la création des deux ressources. La base gratuite Render expire après 30 jours ; après une période de grâce de 14 jours, Render supprime la base et ses données. Ne l'utilisez que pour un prototype temporaire et migrez vers une base payante avant d'y conserver des comptes ou une progression importante.
+## Déploiement Render
 
-Render fournit automatiquement `PORT` et `DATABASE_URL`. Le déploiement utilise `0.0.0.0`, Node.js 24, les cookies sécurisés et vérifie l'application via `/health`. Pour des données locales hors Render, `DATABASE_URL` peut rester absent : SQLite reste disponible dans `data/app.sqlite`.
+`render.yaml` configure le service Node.js, la branche `dev`, le contrôle `/health` et la base PostgreSQL. Render fournit `PORT` et `DATABASE_URL`. Les cookies sécurisés sont activés via `SECURE_COOKIES=true`.
 
-Pour une base PostgreSQL externe nécessitant un certificat personnalisé, ajoutez dans les variables d'environnement Render `DATABASE_CA_CERT` avec le contenu PEM du certificat (les retours à la ligne peuvent être échappés en `\n`). Pour une base PostgreSQL locale seulement, `ALLOW_INSECURE_DATABASE=true` désactive SSL.
+Les nouvelles tables sont ajoutées au schéma existant sans effacer les comptes ni la progression. Avant un déploiement sur une base contenant des données importantes, effectuez une sauvegarde et vérifiez que le service démarre correctement. La base Render gratuite a des limites et une durée de vie ; ne l’utilisez pas pour des données importantes sans plan de sauvegarde approprié.
+
+## Limites à connaître
+
+- Le positionnement est indicatif, essentiellement fondé sur des questions et une production écrite non certifiée.
+- Les données de conversation, de production écrite et de progression sont enregistrées dans la base liée au compte ; l’historique du professeur peut être supprimé depuis les paramètres.
+- La version de démonstration du professeur ne remplace pas une IA conversationnelle ni un enseignant.
+- Les exercices, les retours de correction et les statistiques doivent être enrichis et relus par des enseignants avant un usage de formation officiel.
+- L’application ne possède pas de compte administrateur, de récupération de mot de passe ni de vérification d’adresse e-mail.
