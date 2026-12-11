@@ -8,6 +8,7 @@ const { openDatabase, isUniqueViolation } = require('./db');
 const lessons = require('./lessons');
 const assessments = require('./assessments');
 const placement = require('./placement');
+const { createAiService, formatFeedback } = require('./ai');
 
 const DAY = 24 * 60 * 60 * 1000;
 const LEVELS = ['A2', 'A2+', 'B1', 'B1+', 'B2'];
@@ -41,7 +42,8 @@ function createApp({
   databaseUrl,
   caCertificate,
   allowInsecureLocal = false,
-  secureCookies = false
+  secureCookies = false,
+  aiService = createAiService()
 } = {}) {
   const db = openDatabase({ databasePath, databaseUrl, caCertificate, allowInsecureLocal });
   const attempts = new Map();
@@ -94,6 +96,21 @@ function createApp({
     }
   }
 
+  async function audioBody(req, limit = 5 * 1024 * 1024) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) {
+        const error = new Error('L’enregistrement dépasse la limite de 5 Mo.');
+        error.status = 413;
+        throw error;
+      }
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks, size);
+  }
+
   function rateLimited(req) {
     const now = Date.now();
     for (const [address, entry] of attempts) {
@@ -140,55 +157,13 @@ function createApp({
   }
 
   async function assistantReply(messages, mode = 'chat', level = 'A2') {
-    const apiKey = process.env.AI_API_KEY;
-    if (!apiKey) return assistantFallback(messages[messages.length - 1].content, mode);
-    const endpoint = process.env.AI_API_URL || 'https://api.openai.com/v1/chat/completions';
-    let response;
-    try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: process.env.AI_MODEL || 'gpt-4o-mini',
-          messages: [
-            {
-              role: 'system',
-              content: `Tu es un professeur de français patient et encourageant pour un apprenant de niveau ${level}. Réponds en français simple. Pour corriger, donne la phrase originale, la correction, le type d'erreur, une explication courte, un exemple et un exercice. Distingue une faute grammaticale d'une formulation simplement moins naturelle. Ne prétends pas certifier un niveau CECRL. Mode : ${mode}.`
-            },
-            ...messages
-          ],
-          temperature: 0.4,
-          max_tokens: 700
-        }),
-        signal: AbortSignal.timeout(20000)
-      });
-    } catch (cause) {
-      const error = new Error('Impossible de joindre le service du professeur. Vérifiez sa configuration ou réessayez plus tard.');
-      error.status = 502;
-      error.cause = cause;
-      throw error;
-    }
-    if (!response.ok) {
-      const error = new Error(`Le service du professeur est indisponible (HTTP ${response.status}). Réessayez plus tard.`);
-      error.status = 502;
-      throw error;
-    }
-    let result;
-    try {
-      result = await response.json();
-    } catch (cause) {
-      const error = new Error('Le service du professeur a renvoyé une réponse illisible.');
-      error.status = 502;
-      error.cause = cause;
-      throw error;
-    }
-    const content = result.choices?.[0]?.message?.content;
-    if (typeof content !== 'string' || !content.trim()) {
-      const error = new Error('Le service du professeur a renvoyé une réponse vide.');
-      error.status = 502;
-      throw error;
-    }
-    return content.trim().slice(0, 12000);
+    const result = await aiService.generate(messages, mode, level);
+    if (result) return result;
+    return {
+      reply: assistantFallback(messages[messages.length - 1].content, mode),
+      hasCorrection: false,
+      correction: null
+    };
   }
 
   function assistantRateLimited(req) {
@@ -234,7 +209,10 @@ function createApp({
           return json(res, 403, { error: 'Origine non autorisée.' });
         }
       }
-      if (['POST', 'PUT', 'PATCH'].includes(req.method) && !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+      const isAudioTranscription = req.method === 'POST' && url.pathname === '/api/teacher/transcription';
+      if (['POST', 'PUT', 'PATCH'].includes(req.method)
+        && !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')
+        && !(isAudioTranscription && /^audio\//i.test(req.headers['content-type'] || ''))) {
         return json(res, 415, { error: 'Format de données non accepté.' });
       }
       if (req.method === 'POST' && (url.pathname === '/api/register' || url.pathname === '/api/login')) {
@@ -372,7 +350,8 @@ function createApp({
             activityDays,
             difficulties: difficulties.map(item => ({ tag: item.error_tag, count: Number(item.count) })),
             recent,
-            aiConfigured: Boolean(process.env.AI_API_KEY)
+            aiConfigured: Boolean(aiService.configured),
+            aiProvider: aiService.provider
           });
         }
         if (req.method === 'PUT' && url.pathname === '/api/profile') {
@@ -534,6 +513,16 @@ function createApp({
           await db.run('DELETE FROM teacher_messages WHERE user_id = ?', [user.id]);
           return json(res, 200, { ok: true });
         }
+        if (isAudioTranscription) {
+          if (assistantRateLimited(req)) return json(res, 429, { error: 'Vous avez envoyé plusieurs demandes. Réessayez dans une minute.' });
+          if (aiService.provider !== 'gemini' || typeof aiService.transcribeAudio !== 'function') {
+            return json(res, 503, { error: 'La transcription vocale nécessite que Gemini soit configuré. Vous pouvez saisir votre réponse au clavier.' });
+          }
+          const mimeType = (req.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase();
+          const audio = await audioBody(req);
+          const transcript = await aiService.transcribeAudio(audio, mimeType);
+          return json(res, 200, { transcript });
+        }
         if (req.method === 'POST' && url.pathname === '/api/teacher') {
           if (assistantRateLimited(req)) return json(res, 429, { error: 'Vous avez envoyé plusieurs demandes. Réessayez dans une minute.' });
           const input = await body(req);
@@ -548,10 +537,16 @@ function createApp({
             'SELECT role, content FROM teacher_messages WHERE user_id = ? ORDER BY id DESC LIMIT 12',
             [user.id]
           );
-          const reply = await assistantReply(history.reverse(), input.mode, profile.current_level);
+          const result = await assistantReply(history.reverse(), input.mode, profile.current_level);
+          const reply = formatFeedback(result);
           await db.run('INSERT INTO teacher_messages (user_id, role, content, created_at) VALUES (?, ?, ?, ?)', [user.id, 'assistant', reply, Date.now()]);
           await db.run('DELETE FROM teacher_messages WHERE user_id = ? AND id NOT IN (SELECT id FROM teacher_messages WHERE user_id = ? ORDER BY id DESC LIMIT 40)', [user.id, user.id]);
-          return json(res, 200, { reply, aiConfigured: Boolean(process.env.AI_API_KEY) });
+          return json(res, 200, {
+            reply,
+            correction: result.hasCorrection ? result.correction : null,
+            aiConfigured: Boolean(aiService.configured),
+            aiProvider: aiService.provider
+          });
         }
         if (req.method === 'POST' && url.pathname === '/api/writing') {
           if (assistantRateLimited(req)) return json(res, 429, { error: 'Vous avez envoyé plusieurs demandes. Réessayez dans une minute.' });
@@ -562,12 +557,18 @@ function createApp({
             return json(res, 400, { error: 'Votre texte doit contenir entre 10 et 2 000 caractères.' });
           }
           const profile = await learnerProfile(user.id);
-          const feedback = await assistantReply([{ role: 'user', content: text }], 'writing', profile.current_level);
+          const result = await assistantReply([{ role: 'user', content: text }], 'writing', profile.current_level);
+          const feedback = formatFeedback(result);
           await db.run(
             'INSERT INTO learning_events (user_id, event_type, skill, cefr, is_correct, error_tag, topic, duration_seconds, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [user.id, 'writing', 'writing', profile.current_level.replace('+', ''), null, null, 'production-ecrite', input.durationSeconds, JSON.stringify({ text, feedback }), Date.now()]
+            [user.id, 'writing', 'writing', profile.current_level.replace('+', ''), null, null, 'production-ecrite', input.durationSeconds, JSON.stringify({ text, feedback, correction: result.hasCorrection ? result.correction : null }), Date.now()]
           );
-          return json(res, 200, { feedback, aiConfigured: Boolean(process.env.AI_API_KEY) });
+          return json(res, 200, {
+            feedback,
+            correction: result.hasCorrection ? result.correction : null,
+            aiConfigured: Boolean(aiService.configured),
+            aiProvider: aiService.provider
+          });
         }
         if (req.method === 'GET' && url.pathname === '/api/assessment') {
           const publicAssessments = Object.fromEntries(Object.entries(assessments).map(([cefr, assessment]) => [

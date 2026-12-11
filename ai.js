@@ -1,0 +1,272 @@
+'use strict';
+
+const LEVELS = new Set(['A2', 'A2+', 'B1', 'B1+', 'B2']);
+const EMPTY_CORRECTION = Object.freeze({
+  original: '',
+  corrected: '',
+  errorType: '',
+  explanation: '',
+  advice: '',
+  cefrLevel: '',
+  exercise: ''
+});
+
+const correctionSchema = {
+  type: 'object',
+  properties: Object.fromEntries(Object.keys(EMPTY_CORRECTION).map(key => [key, { type: 'string' }])),
+  required: Object.keys(EMPTY_CORRECTION)
+};
+
+const responseSchema = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string' },
+    hasCorrection: { type: 'boolean' },
+    correction: correctionSchema
+  },
+  required: ['reply', 'hasCorrection', 'correction']
+};
+const AUDIO_MIME_TYPES = new Set([
+  'audio/aac',
+  'audio/flac',
+  'audio/mp3',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/ogg',
+  'audio/wav',
+  'audio/webm'
+]);
+
+function providerFor(env) {
+  if (env.GEMINI_API_KEY) return 'gemini';
+  if (env.AI_API_KEY) return 'openai-compatible';
+  return null;
+}
+
+function validateFeedback(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || typeof value.reply !== 'string' || value.reply.trim().length === 0 || value.reply.length > 12000
+    || typeof value.hasCorrection !== 'boolean'
+    || !value.correction || typeof value.correction !== 'object' || Array.isArray(value.correction)) {
+    throw upstreamError('Le professeur IA a renvoyé une réponse qui ne respecte pas le format attendu.');
+  }
+
+  const correction = {};
+  for (const key of Object.keys(EMPTY_CORRECTION)) {
+    const field = value.correction[key];
+    if (typeof field !== 'string' || field.length > 2000) {
+      throw upstreamError('Le professeur IA a renvoyé une correction invalide.');
+    }
+    correction[key] = field.trim();
+  }
+  if (value.hasCorrection && (!correction.original || !correction.corrected
+    || !correction.errorType || !correction.explanation || !correction.advice
+    || !correction.exercise || !LEVELS.has(correction.cefrLevel))) {
+    throw upstreamError('Le professeur IA a renvoyé une correction incomplète.');
+  }
+  if (!value.hasCorrection && Object.values(correction).some(Boolean)) {
+    throw upstreamError('Le professeur IA a renvoyé une correction incohérente.');
+  }
+  return { reply: value.reply.trim(), hasCorrection: value.hasCorrection, correction };
+}
+
+function upstreamError(message, status = 502) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function instructionsFor(mode, level) {
+  return `Tu es un professeur de français patient, bienveillant et exigeant pour un apprenant de niveau ${level}. Réponds en français simple adapté à ce niveau. Mode : ${mode}. Analyse le dernier message et le contexte. Dans reply, réponds naturellement, explique la notion si utile et relance l'apprenant avec une question ou un exercice. Si le message contient une erreur de français pertinente, renseigne hasCorrection=true et chaque champ de correction : phrase exacte d'origine, phrase corrigée, type d'erreur, explication, conseil, niveau parmi A2, A2+, B1, B1+, B2, exercice ciblé. Sinon, hasCorrection=false et tous les champs de correction vides. Ne confonds pas faute et simple préférence stylistique. N'invente aucune information et ne prétends pas certifier un niveau CECRL. Retourne uniquement l'objet JSON conforme au schéma.`;
+}
+
+function createAiService({ env = process.env, fetchImpl = fetch } = {}) {
+  const provider = providerFor(env);
+
+  async function generate(messages, mode, level) {
+    if (!provider) return null;
+    const systemInstruction = instructionsFor(mode, level);
+
+    if (provider === 'gemini') {
+      const model = env.GEMINI_MODEL || 'gemini-3.8-flash';
+      let response;
+      try {
+        response = await fetchImpl(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemInstruction }] },
+              contents: messages.map(message => ({
+                role: message.role === 'assistant' ? 'model' : 'user',
+                parts: [{ text: message.content }]
+              })),
+              generationConfig: {
+                temperature: 0.3,
+                maxOutputTokens: 1200,
+                responseFormat: {
+                  text: {
+                    mimeType: 'APPLICATION_JSON',
+                    schema: responseSchema
+                  }
+                }
+              }
+            }),
+            signal: AbortSignal.timeout(20000)
+          }
+        );
+      } catch (cause) {
+        const error = upstreamError('Impossible de joindre Gemini. Vérifiez la connexion et réessayez.');
+        error.cause = cause;
+        throw error;
+      }
+
+      if (!response.ok) {
+        if (response.status === 429) {
+          throw upstreamError('Le quota Gemini est momentanément atteint. Réessayez plus tard.', 429);
+        }
+        throw upstreamError('Gemini est indisponible pour le moment. Réessayez plus tard.');
+      }
+
+      let payload;
+      try {
+        payload = await response.json();
+      } catch (cause) {
+        const error = upstreamError('Gemini a renvoyé une réponse illisible.');
+        error.cause = cause;
+        throw error;
+      }
+      const candidate = payload.candidates?.[0];
+      const text = candidate?.content?.parts?.map(part => part.text || '').join('');
+      if (typeof text !== 'string' || !text.trim() || candidate.finishReason === 'SAFETY') {
+        throw upstreamError('Gemini n’a pas pu produire une réponse pédagogique. Reformulez votre demande.');
+      }
+      let result;
+      try {
+        result = JSON.parse(text);
+      } catch (cause) {
+        const error = upstreamError('Gemini a renvoyé un JSON invalide. Réessayez.');
+        error.cause = cause;
+        throw error;
+      }
+      return validateFeedback(result);
+    }
+
+    let response;
+    try {
+      response = await fetchImpl(env.AI_API_URL || 'https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${env.AI_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: env.AI_MODEL || 'gpt-4o-mini',
+          messages: [
+            { role: 'system', content: systemInstruction },
+            ...messages
+          ],
+          temperature: 0.4,
+          max_tokens: 700
+        }),
+        signal: AbortSignal.timeout(20000)
+      });
+    } catch (cause) {
+      const error = upstreamError('Impossible de joindre le service du professeur. Vérifiez sa configuration ou réessayez.');
+      error.cause = cause;
+      throw error;
+    }
+    if (!response.ok) {
+      throw upstreamError(`Le service du professeur est indisponible (HTTP ${response.status}). Réessayez plus tard.`);
+    }
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (cause) {
+      const error = upstreamError('Le service du professeur a renvoyé une réponse illisible.');
+      error.cause = cause;
+      throw error;
+    }
+    const reply = payload.choices?.[0]?.message?.content;
+    if (typeof reply !== 'string' || !reply.trim()) {
+      throw upstreamError('Le service du professeur a renvoyé une réponse vide.');
+    }
+    return { reply: reply.trim().slice(0, 12000), hasCorrection: false, correction: { ...EMPTY_CORRECTION } };
+  }
+
+  async function transcribeAudio(audio, mimeType) {
+    if (provider !== 'gemini') {
+      throw upstreamError('La transcription audio nécessite Gemini. Vous pouvez saisir votre réponse au clavier.', 503);
+    }
+    if (!AUDIO_MIME_TYPES.has(mimeType)) {
+      throw upstreamError('Ce format audio n’est pas pris en charge. Utilisez un navigateur compatible ou saisissez votre réponse.', 415);
+    }
+    if (!Buffer.isBuffer(audio) || audio.length < 512 || audio.length > 5 * 1024 * 1024) {
+      throw upstreamError('L’enregistrement est vide ou trop volumineux. Réessayez avec une réponse plus courte.', 413);
+    }
+
+    const model = env.GEMINI_MODEL || 'gemini-3.8-flash';
+    let response;
+    try {
+      response = await fetchImpl(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+          body: JSON.stringify({
+            contents: [{
+              role: 'user',
+              parts: [
+                { text: 'Transcris fidèlement en français ce que dit la personne. Retourne uniquement la transcription, sans commentaire, sans correction et sans traduction. Si aucune parole intelligible n’est présente, retourne une transcription vide.' },
+                { inlineData: { mimeType, data: audio.toString('base64') } }
+              ]
+            }],
+            generationConfig: { temperature: 0, maxOutputTokens: 1000 }
+          }),
+          signal: AbortSignal.timeout(30000)
+        }
+      );
+    } catch (cause) {
+      const error = upstreamError('Impossible de joindre Gemini pour transcrire l’audio. Vous pouvez réessayer ou saisir votre réponse au clavier.');
+      error.cause = cause;
+      throw error;
+    }
+
+    if (!response.ok) {
+      if (response.status === 429) {
+        throw upstreamError('Le quota Gemini est momentanément atteint. Aucun audio n’a été conservé ; réessayez plus tard ou saisissez votre réponse.', 429);
+      }
+      throw upstreamError('Gemini n’a pas pu transcrire cet enregistrement. Vous pouvez réessayer ou saisir votre réponse.');
+    }
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (cause) {
+      const error = upstreamError('Gemini a renvoyé une transcription illisible. Vous pouvez réessayer ou saisir votre réponse.');
+      error.cause = cause;
+      throw error;
+    }
+    const candidate = payload.candidates?.[0];
+    if (candidate?.finishReason === 'SAFETY') {
+      throw upstreamError('Gemini n’a pas pu traiter cet enregistrement. Vous pouvez réessayer ou saisir votre réponse.');
+    }
+    const transcript = candidate?.content?.parts?.map(part => part.text || '').join('').trim();
+    if (typeof transcript !== 'string' || transcript.length > 3000) {
+      throw upstreamError('Gemini a renvoyé une transcription invalide. Vous pouvez réessayer ou saisir votre réponse.');
+    }
+    return transcript;
+  }
+
+  return {
+    provider,
+    configured: Boolean(provider),
+    generate,
+    transcribeAudio
+  };
+}
+
+function formatFeedback(result) {
+  if (!result.hasCorrection) return result.reply;
+  const { original, corrected, errorType, explanation, advice, cefrLevel, exercise } = result.correction;
+  return `${result.reply}\n\nPhrase originale : ${original}\nPhrase corrigée : ${corrected}\nType d’erreur : ${errorType}\nExplication : ${explanation}\nConseil : ${advice}\nNiveau indicatif : ${cefrLevel}\nExercice ciblé : ${exercise}`;
+}
+
+module.exports = { createAiService, formatFeedback, validateFeedback };

@@ -9,18 +9,19 @@ const { createApp } = require('../server');
 const lessons = require('../lessons');
 const assessments = require('../assessments');
 const placement = require('../placement');
+const { createAiService, validateFeedback } = require('../ai');
 
-async function listen(databasePath) {
-  const app = createApp({ databasePath });
+async function listen(databasePath, options = {}) {
+  const app = createApp({ databasePath, ...options });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${app.server.address().port}`;
-  async function request(url, { method = 'GET', body, cookie, origin, contentType = 'application/json' } = {}) {
+  async function request(url, { method = 'GET', body, rawBody, cookie, origin, contentType = 'application/json' } = {}) {
     const headers = {};
     if (cookie) headers.cookie = cookie;
     if (origin) headers.origin = origin;
-    if (body !== undefined) headers['content-type'] = contentType;
+    if (body !== undefined || rawBody !== undefined) headers['content-type'] = contentType;
     const response = await fetch(base + url, {
-      method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+      method, headers, body: rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body)
     });
     const type = response.headers.get('content-type');
     return {
@@ -61,6 +62,7 @@ test('inscription, connexion et progression persistent et restent propres à cha
       method: 'POST', cookie: firstCookie,
       body: { lessonId: lessons[0].id, stage: 1, answer: lessons[0].answer }
     });
+
     assert.equal(correctAnswer.data.correct, true);
     assert.equal(correctAnswer.data.correctAnswerIndex, lessons[0].answer);
     for (const [stage, answer] of [
@@ -275,6 +277,203 @@ test('professeur de démonstration et expression écrite restent côté serveur'
         text: 'Racontez une expérience récente.\n\nJ’apprends le français depuis quelques mois.',
         durationSeconds: 90
       }
+    });
+
+    test('Gemini reçoit une requête structurée et sa réponse est validée côté serveur', async () => {
+      const feedback = {
+        reply: 'Tu as bien exprimé ton idée. Voici la correction.',
+        hasCorrection: true,
+        correction: {
+          original: 'Hier, je allé au marché.',
+          corrected: 'Hier, je suis allé au marché.',
+          errorType: 'Conjugaison / auxiliaire',
+          explanation: 'Le verbe aller se conjugue avec être au passé composé.',
+          advice: 'Mémorise les verbes fréquents qui se conjuguent avec être.',
+          cefrLevel: 'A2',
+          exercise: 'Complète : Hier, nous ___ partis tôt.'
+        }
+      };
+      let requestUrl;
+      let requestOptions;
+      const service = createAiService({
+        env: { GEMINI_API_KEY: 'test-secret', AI_API_KEY: 'legacy-secret', GEMINI_MODEL: 'gemini-test' },
+        fetchImpl: async (url, options) => {
+          requestUrl = url;
+          requestOptions = options;
+          return new Response(JSON.stringify({
+            candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(feedback) }] } }]
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+      });
+
+      assert.equal(service.provider, 'gemini');
+      assert.equal(service.configured, true);
+      assert.deepEqual(await service.generate([
+        { role: 'user', content: 'Hier, je allé au marché.' },
+        { role: 'assistant', content: 'Raconte-moi ta journée.' }
+      ], 'correction', 'A2'), feedback);
+      assert.equal(requestUrl, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent');
+      assert.equal(requestUrl.includes('test-secret'), false);
+      assert.equal(requestOptions.headers['x-goog-api-key'], 'test-secret');
+      const request = JSON.parse(requestOptions.body);
+      assert.equal(request.contents[0].role, 'user');
+      assert.equal(request.contents[1].role, 'model');
+      assert.equal(request.generationConfig.responseFormat.text.mimeType, 'APPLICATION_JSON');
+      assert.deepEqual(request.generationConfig.responseFormat.text.schema.required, ['reply', 'hasCorrection', 'correction']);
+      assert.throws(() => validateFeedback({ ...feedback, correction: { ...feedback.correction, cefrLevel: 'C2' } }), /incomplète/);
+    });
+
+    test('Gemini expose les erreurs de quota et les réponses JSON invalides', async () => {
+      const quotaService = createAiService({
+        env: { GEMINI_API_KEY: 'test-secret' },
+        fetchImpl: async () => new Response('{}', { status: 429 })
+      });
+      await assert.rejects(quotaService.generate([{ role: 'user', content: 'Bonjour' }], 'chat', 'A2'), error => {
+        assert.equal(error.status, 429);
+        assert.match(error.message, /quota Gemini/i);
+        return true;
+      });
+
+      const invalidService = createAiService({
+        env: { GEMINI_API_KEY: 'test-secret' },
+        fetchImpl: async () => new Response(JSON.stringify({
+          candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"reply":"Réponse sans schéma"}' }] } }]
+        }), { status: 200 })
+      });
+      await assert.rejects(invalidService.generate([{ role: 'user', content: 'Bonjour' }], 'chat', 'A2'), error => {
+        assert.equal(error.status, 502);
+        assert.match(error.message, /JSON invalide|format attendu/);
+        return true;
+      });
+    });
+
+    test('Gemini structure les corrections du professeur et de l’expression écrite sans modifier les données existantes', async () => {
+      const structured = {
+        reply: 'Bonne tentative. Regardons la construction du passé composé.',
+        hasCorrection: true,
+        correction: {
+          original: 'Hier, je allé au marché.',
+          corrected: 'Hier, je suis allé au marché.',
+          errorType: 'Conjugaison / auxiliaire',
+          explanation: 'Le verbe aller se conjugue avec être au passé composé.',
+          advice: 'Apprends les verbes fréquents construits avec être.',
+          cefrLevel: 'A2',
+          exercise: 'Complète : Hier, elle ___ arrivée à midi.'
+        }
+      };
+      const aiService = {
+        provider: 'gemini',
+        configured: true,
+        generate: async () => structured
+      };
+      const running = await listen(':memory:', { aiService });
+      try {
+        const registration = await running.request('/api/register', {
+          method: 'POST',
+          body: { name: 'Samira', email: 'gemini@example.fr', password: 'motdepasse123' }
+        });
+        const cookie = registration.cookie.split(';')[0];
+
+        assert.equal((await running.request('/api/home', { cookie })).data.aiConfigured, true);
+        assert.equal((await running.request('/api/home', { cookie })).data.aiProvider, 'gemini');
+        const teacher = await running.request('/api/teacher', {
+          method: 'POST', cookie,
+          body: { mode: 'correction', message: 'Hier, je allé au marché.' }
+        });
+        assert.equal(teacher.status, 200);
+        assert.equal(teacher.data.aiProvider, 'gemini');
+        assert.deepEqual(teacher.data.correction, structured.correction);
+        assert.match(teacher.data.reply, /Phrase corrigée : Hier, je suis allé au marché\./);
+        assert.match((await running.request('/api/teacher', { cookie })).data.messages[1].content, /Type d’erreur : Conjugaison/);
+
+        const writing = await running.request('/api/writing', {
+          method: 'POST', cookie,
+          body: { text: 'Racontez une expérience récente.\n\nHier, je allé au marché.', durationSeconds: 30 }
+        });
+        assert.equal(writing.status, 200);
+        assert.deepEqual(writing.data.correction, structured.correction);
+        assert.match(writing.data.feedback, /Explication : Le verbe aller/);
+      } finally {
+        await running.close();
+      }
+    });
+
+    test('la transcription Gemini est authentifiée, limitée aux formats audio attendus et ne conserve pas le fichier', async () => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'salam-bonjour-audio-'));
+      let receivedAudio;
+      let receivedMimeType;
+      const aiService = {
+        provider: 'gemini',
+        configured: true,
+        generate: async () => null,
+        transcribeAudio: async (audio, mimeType) => {
+          receivedAudio = audio;
+          receivedMimeType = mimeType;
+          return 'Bonjour, je voudrais pratiquer le français.';
+        }
+      };
+      const running = await listen(path.join(directory, 'audio.sqlite'), { aiService });
+      try {
+        const audio = Buffer.alloc(1024, 1);
+        assert.equal((await running.request('/api/teacher/transcription', {
+          method: 'POST', rawBody: audio, contentType: 'audio/webm'
+        })).status, 401);
+
+        const registration = await running.request('/api/register', {
+          method: 'POST',
+          body: { name: 'Samira', email: 'audio@example.fr', password: 'motdepasse123' }
+        });
+        const cookie = registration.cookie.split(';')[0];
+
+        assert.equal((await running.request('/api/teacher/transcription', {
+          method: 'POST', cookie, rawBody: audio, contentType: 'text/plain'
+        })).status, 415);
+
+        const transcription = await running.request('/api/teacher/transcription', {
+          method: 'POST', cookie, rawBody: audio, contentType: 'audio/webm;codecs=opus'
+        });
+        assert.equal(transcription.status, 200);
+        assert.equal(transcription.data.transcript, 'Bonjour, je voudrais pratiquer le français.');
+        assert.equal(receivedMimeType, 'audio/webm');
+        assert.deepEqual(receivedAudio, audio);
+        assert.deepEqual((await running.request('/api/teacher', { cookie })).data.messages, []);
+
+        const oversized = await running.request('/api/teacher/transcription', {
+          method: 'POST', cookie,
+          rawBody: Buffer.alloc(5 * 1024 * 1024 + 1),
+          contentType: 'audio/webm'
+        });
+        assert.equal(oversized.status, 413);
+      } finally {
+        await running.close();
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
+    });
+
+    test('Gemini reçoit un audio en mémoire et la transcription refuse les formats ou tailles invalides', async () => {
+      let requestUrl;
+      let requestOptions;
+      const service = createAiService({
+        env: { GEMINI_API_KEY: 'test-secret', GEMINI_MODEL: 'gemini-test' },
+        fetchImpl: async (url, options) => {
+          requestUrl = url;
+          requestOptions = options;
+          return new Response(JSON.stringify({
+            candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Bonjour, je parle français.' }] } }]
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+      });
+      const audio = Buffer.from('audio bytes');
+      assert.equal(await service.transcribeAudio(audio, 'audio/webm'), 'Bonjour, je parle français.');
+      assert.match(requestUrl, /:generateContent$/);
+      assert.equal(requestOptions.headers['x-goog-api-key'], 'test-secret');
+      assert.equal(requestUrl.includes('test-secret'), false);
+      const request = JSON.parse(requestOptions.body);
+      assert.equal(request.contents[0].parts[1].inlineData.mimeType, 'audio/webm');
+      assert.equal(request.contents[0].parts[1].inlineData.data, audio.toString('base64'));
+
+      await assert.rejects(service.transcribeAudio(audio, 'video/webm'), error => error.status === 415);
+      await assert.rejects(service.transcribeAudio(Buffer.alloc(10), 'audio/webm'), error => error.status === 413);
     });
     assert.equal(writing.status, 200);
     assert.match(writing.data.feedback, /démonstration|règles ciblées|service IA/i);

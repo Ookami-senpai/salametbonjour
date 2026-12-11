@@ -17,6 +17,7 @@ const state = {
   reviews: [],
   teacherMessages: [],
   teacherMode: 'chat',
+  voiceControl: null,
   routeStartedAt: Date.now(),
   placementStartedAt: null,
   placementDismissed: false,
@@ -60,6 +61,20 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char]);
 
+function correctionMarkup(correction) {
+  if (!correction) return '';
+  const fields = [
+    ['Phrase originale', correction.original],
+    ['Phrase corrigée', correction.corrected],
+    ['Type d’erreur', correction.errorType],
+    ['Explication', correction.explanation],
+    ['Conseil', correction.advice],
+    ['Niveau indicatif', correction.cefrLevel],
+    ['Exercice ciblé', correction.exercise]
+  ];
+  return `<dl class="correction-details">${fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`;
+}
+
 async function api(url, data, method) {
   const requestMethod = method || (data === undefined ? 'GET' : 'POST');
   const options = { method: requestMethod };
@@ -83,6 +98,28 @@ function showError(element, error) {
   element.hidden = false;
 }
 
+function stopVoiceCapture() {
+  const control = state.voiceControl;
+  if (!control) return;
+  control.discard = true;
+  clearTimeout(control.timer);
+  if (control.recognition) {
+    control.recognition.onend = null;
+    control.recognition.onerror = null;
+    try { control.recognition.stop(); } catch (error) {
+      if (error.name !== 'InvalidStateError') console.error('Impossible d’arrêter la reconnaissance vocale :', error);
+    }
+  }
+  if (control.recorder && control.recorder.state !== 'inactive') {
+    control.recorder.onstop = null;
+    try { control.recorder.stop(); } catch (error) {
+      if (error.name !== 'InvalidStateError') console.error('Impossible d’arrêter l’enregistrement vocal :', error);
+    }
+  }
+  control.stream?.getTracks().forEach(track => track.stop());
+  state.voiceControl = null;
+}
+
 function durationSpent() {
   return Math.min(7200, Math.max(0, Math.round((Date.now() - state.routeStartedAt) / 1000)));
 }
@@ -96,6 +133,7 @@ function renderHeader() {
 }
 
 function renderAuth(mode = 'register') {
+  stopVoiceCapture();
   renderHeader();
   app.innerHTML = `
     <section class="auth-layout">
@@ -168,6 +206,7 @@ async function refreshHome() {
 }
 
 function shell(content) {
+  stopVoiceCapture();
   renderHeader();
   app.innerHTML = `
     <div class="workspace">
@@ -186,6 +225,7 @@ function shell(content) {
 }
 
 function navigate(route) {
+  stopVoiceCapture();
   state.route = route;
   state.routeStartedAt = Date.now();
   renderRoute();
@@ -562,16 +602,181 @@ async function renderTeacher() {
     <section class="teacher-disclosure"><span>ⓘ</span><p>${state.home.aiConfigured
       ? 'Le professeur IA est configuré. Le texte envoyé sera transmis au fournisseur IA défini par le service.'
       : 'Mode de démonstration : quelques erreurs fréquentes sont reconnues. Les questions libres sont limitées tant qu’aucun fournisseur IA n’est configuré.'}</p></section>
+    <section class="teacher-disclosure voice-disclosure"><span>🎙</span><p>La dictée du navigateur peut être traitée par son fournisseur. Si elle n’est pas disponible, l’enregistrement de secours est envoyé à Gemini pour transcription et n’est pas conservé par l’application.</p></section>
     <section class="panel teacher-panel">
       <label for="teacher-mode">Mode d’échange</label><select id="teacher-mode">
         ${[['chat','Conversation libre'],['correction','Corriger une phrase'],['daily','Situation quotidienne'],['professional','Français professionnel'],['interview','Entretien d’embauche'],['administrative','Démarche administrative'],['debate','Débat et argumentation']].map(([value,label]) => `<option value="${value}" ${state.teacherMode === value ? 'selected' : ''}>${label}</option>`).join('')}
       </select>
       <div class="chat-history" id="teacher-history">${messages.messages.length ? messages.messages.map(message => `<article class="chat-message ${message.role === 'user' ? 'from-user' : 'from-teacher'}"><small>${message.role === 'user' ? 'VOUS' : 'PROFESSEUR'}</small><p>${escapeHtml(message.content)}</p></article>`).join('') : '<p class="muted chat-empty">Bonjour ! Écrivez une phrase ou posez votre première question.</p>'}</div>
-      <form id="teacher-form"><label for="teacher-message">Votre message</label><textarea id="teacher-message" maxlength="2000" rows="3" required placeholder="Ex. Peux-tu m’expliquer la différence entre le passé composé et l’imparfait ?"></textarea><p id="teacher-error" class="error" role="alert" hidden></p>
+      <form id="teacher-form"><label for="teacher-message">Votre message</label><textarea id="teacher-message" maxlength="2000" rows="3" required placeholder="Ex. Peux-tu m’expliquer la différence entre le passé composé et l’imparfait ?"></textarea>
+        <div class="voice-controls">
+          <label class="voice-consent"><input id="voice-consent" type="checkbox"><span>J’accepte le traitement de ma voix par le navigateur ou, si nécessaire, son envoi à Gemini pour transcription.</span></label>
+          <button class="button button-secondary" id="voice-button" type="button" disabled>${state.home.aiProvider === 'gemini' ? 'Dicter ma réponse' : 'Dicter ma réponse (Gemini requis en secours)'} <span aria-hidden="true">🎙</span></button>
+          <p id="voice-status" class="voice-status" role="status" aria-live="polite"></p>
+        </div>
+        <p id="teacher-error" class="error" role="alert" hidden></p>
         <button class="button button-primary" type="submit">Envoyer au professeur <span>→</span></button></form>
     </section>`);
   bindRouteButtons();
   document.querySelector('#teacher-mode').addEventListener('change', event => { state.teacherMode = event.target.value; });
+  const consent = document.querySelector('#voice-consent');
+  const voiceButton = document.querySelector('#voice-button');
+  const voiceStatus = document.querySelector('#voice-status');
+  const teacherMessage = document.querySelector('#teacher-message');
+  const canUseSpeechRecognition = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const canTranscribeRecordedAudio = state.home.aiProvider === 'gemini'
+    && Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+  voiceButton.disabled = !consent.checked || (!canUseSpeechRecognition && !canTranscribeRecordedAudio);
+  consent.addEventListener('change', () => { voiceButton.disabled = !consent.checked || (!canUseSpeechRecognition && !canTranscribeRecordedAudio); });
+  voiceButton.addEventListener('click', async () => {
+    const activeControl = state.voiceControl;
+    if (activeControl) {
+      voiceButton.disabled = true;
+      voiceButton.textContent = 'Dicter ma réponse';
+      if (activeControl.recognition) activeControl.recognition.stop();
+      else if (activeControl.recorder && activeControl.recorder.state !== 'inactive') activeControl.recorder.stop();
+      return;
+    }
+    if (!consent.checked) return;
+    voiceButton.disabled = true;
+    voiceStatus.textContent = 'Préparation du microphone…';
+    const control = { discard: false, timer: null, recorder: null, recognition: null, stream: null };
+    state.voiceControl = control;
+
+    const startRecorder = async () => {
+      voiceButton.disabled = true;
+      if (!canTranscribeRecordedAudio) {
+        voiceStatus.textContent = 'La dictée du navigateur est indisponible. Configurez Gemini ou saisissez votre message au clavier.';
+        voiceButton.disabled = false;
+        state.voiceControl = null;
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (control.discard || state.voiceControl !== control) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        control.stream = stream;
+        const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/ogg']
+          .find(type => MediaRecorder.isTypeSupported(type));
+        if (!mimeType) throw new Error('Ce navigateur ne propose aucun format audio compatible.');
+        const recorder = new MediaRecorder(stream, { mimeType });
+        control.recorder = recorder;
+        const chunks = [];
+        recorder.ondataavailable = event => {
+          if (event.data.size) chunks.push(event.data);
+        };
+        recorder.onerror = () => {
+          voiceStatus.textContent = 'L’enregistrement a échoué. Vérifiez les permissions du microphone ou saisissez votre message.';
+          stopVoiceCapture();
+          voiceButton.disabled = false;
+        };
+        recorder.onstop = async () => {
+          control.stream?.getTracks().forEach(track => track.stop());
+          control.stream = null;
+          if (control.discard) return;
+          clearTimeout(control.timer);
+          const audio = new Blob(chunks, { type: recorder.mimeType || mimeType });
+          if (audio.size < 512 || audio.size > 5 * 1024 * 1024) {
+            voiceStatus.textContent = audio.size > 5 * 1024 * 1024
+              ? 'Enregistrement trop volumineux (limite : 5 Mo). Recommencez plus brièvement.'
+              : 'Aucune parole n’a été enregistrée. Réessayez.';
+            voiceButton.disabled = false;
+            state.voiceControl = null;
+            return;
+          }
+          voiceStatus.textContent = 'Transcription en cours…';
+          try {
+            const response = await fetch('/api/teacher/transcription', {
+              method: 'POST',
+              headers: { 'Content-Type': audio.type.split(';')[0] || mimeType.split(';')[0] },
+              body: audio
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'La transcription a échoué.');
+            if (result.transcript) {
+              teacherMessage.value = `${teacherMessage.value.trim()}${teacherMessage.value.trim() ? ' ' : ''}${result.transcript}`.slice(0, 2000);
+              voiceStatus.textContent = 'Transcription ajoutée. Relisez-la avant de l’envoyer.';
+            } else {
+              voiceStatus.textContent = 'Aucune parole intelligible détectée. Réessayez ou saisissez votre message.';
+            }
+          } catch (error) {
+            voiceStatus.textContent = error.message || 'La transcription a échoué. Vous pouvez réessayer ou saisir votre message.';
+          } finally {
+            voiceButton.disabled = false;
+            state.voiceControl = null;
+          }
+        };
+        recorder.start();
+        voiceStatus.textContent = 'Enregistrement… Parlez en français, puis appuyez sur « Terminer ». Arrêt automatique après 60 secondes.';
+        voiceButton.textContent = 'Terminer l’enregistrement';
+        voiceButton.disabled = false;
+        control.timer = setTimeout(() => {
+          if (recorder.state !== 'inactive') recorder.stop();
+          voiceButton.textContent = 'Dicter ma réponse';
+          voiceButton.disabled = true;
+        }, 60000);
+      } catch (error) {
+        control.stream?.getTracks().forEach(track => track.stop());
+        voiceStatus.textContent = error.name === 'NotAllowedError' || error.name === 'SecurityError'
+          ? 'Accès au microphone refusé. Autorisez le microphone dans les réglages du navigateur, puis réessayez.'
+          : error.message || 'Impossible de démarrer le microphone. Réessayez ou saisissez votre message.';
+        voiceButton.textContent = 'Dicter ma réponse';
+        voiceButton.disabled = false;
+        state.voiceControl = null;
+      }
+    };
+
+    if (canUseSpeechRecognition) {
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const recognition = new Recognition();
+      control.recognition = recognition;
+      let transcript = '';
+      recognition.lang = 'fr-FR';
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.onresult = event => {
+        transcript = Array.from(event.results).map(result => result[0].transcript).join(' ');
+        voiceStatus.textContent = `Écoute en cours… ${transcript}`.slice(0, 500);
+      };
+      recognition.onerror = event => {
+        control.speechError = event.error;
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          voiceStatus.textContent = 'Le navigateur n’autorise pas la reconnaissance vocale. Vérifiez les permissions du microphone.';
+        }
+      };
+      recognition.onend = () => {
+        if (control.discard || state.voiceControl !== control) return;
+        voiceButton.textContent = 'Dicter ma réponse';
+        if (control.speechError && ['network', 'service-not-allowed', 'language-not-supported'].includes(control.speechError)) {
+          voiceStatus.textContent = 'Dictée du navigateur indisponible. Démarrage de la transcription de secours…';
+          voiceButton.textContent = 'Dicter ma réponse';
+          void startRecorder();
+          return;
+        }
+        if (transcript) {
+          teacherMessage.value = `${teacherMessage.value.trim()}${teacherMessage.value.trim() ? ' ' : ''}${transcript}`.slice(0, 2000);
+          voiceStatus.textContent = 'Transcription ajoutée. Relisez-la avant de l’envoyer.';
+        } else if (!control.speechError) {
+          voiceStatus.textContent = 'Aucune parole détectée. Réessayez ou saisissez votre message.';
+        }
+        voiceButton.disabled = false;
+        state.voiceControl = null;
+      };
+      try {
+        recognition.start();
+        voiceStatus.textContent = 'Écoute en cours… Parlez en français.';
+        voiceButton.textContent = 'Arrêter la dictée';
+        voiceButton.disabled = false;
+      } catch {
+        voiceButton.textContent = 'Dicter ma réponse';
+        void startRecorder();
+      }
+    } else {
+      await startRecorder();
+    }
+  });
   const history = document.querySelector('#teacher-history');
   history.scrollTop = history.scrollHeight;
   document.querySelector('#teacher-form').addEventListener('submit', async event => {
@@ -654,7 +859,10 @@ function renderWriting() {
       const result = await api('/api/writing', { text: `${document.querySelector('#writing-topic').value}\n\n${text.value.trim()}`, durationSeconds: durationSpent() });
       const output = document.querySelector('#writing-result');
       output.hidden = false;
-      output.innerHTML = `<span class="eyebrow">RETOUR PÉDAGOGIQUE</span><h2>${result.aiConfigured ? 'Analyse du texte' : 'Retour de démonstration'}</h2><p>${escapeHtml(result.feedback)}</p>`;
+      const feedback = result.correction
+        ? result.feedback.split('\n\nPhrase originale :')[0]
+        : result.feedback;
+      output.innerHTML = `<span class="eyebrow">RETOUR PÉDAGOGIQUE</span><h2>${result.aiConfigured ? 'Analyse du texte' : 'Retour de démonstration'}</h2><p>${escapeHtml(feedback)}</p>${correctionMarkup(result.correction)}`;
       await refreshHome();
       output.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (requestError) {

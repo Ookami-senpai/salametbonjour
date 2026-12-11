@@ -30,15 +30,24 @@ Les nouvelles tables du profil et de la mémoire pédagogique sont créées de f
 
 ## Professeur IA facultatif
 
-Par défaut, aucun texte n’est transmis à un fournisseur externe : l’application utilise les réponses pédagogiques prédéfinies et limitées.
+Sans clé IA, aucun texte n’est transmis à un fournisseur externe : l’application utilise les réponses pédagogiques prédéfinies et limitées.
 
-Pour activer un fournisseur compatible avec l’API OpenAI Chat Completions, configurez **côté serveur uniquement** :
+Gemini est le fournisseur recommandé. La clé reste côté serveur et l’API Gemini renvoie une correction structurée qui est validée avant d’être affichée. Dans les paramètres du service Render, ajoutez :
+
+- `GEMINI_API_KEY` : clé créée dans Google AI Studio.
+- `GEMINI_MODEL` : modèle facultatif ; par défaut `gemini-3.8-flash`.
+
+Si `GEMINI_API_KEY` est définie, Gemini est prioritaire. L’application n’appelle aucun fournisseur payant en solution de repli quand Gemini échoue ou atteint son quota : elle affiche une erreur explicite. Le niveau gratuit est indiqué pour ce modèle par la [fiche Gemini 3.8 Flash](https://aistudio.google.com/docs/models/gemini-3.8-flash), mais les quotas dépendent du modèle et peuvent changer ; vérifiez-les dans Google AI Studio. La [tarification Gemini](https://ai.google.dev/gemini-api/docs/pricing) indique également que les données du niveau gratuit peuvent être utilisées pour améliorer les produits Google. N’envoyez donc pas de données personnelles ou sensibles et vérifiez les conditions en vigueur avant activation.
+
+Dans le professeur, la dictée utilise d’abord la reconnaissance vocale du navigateur lorsqu’elle est disponible. Si elle ne l’est pas, un enregistrement de secours (60 secondes maximum, 5 Mo maximum) est envoyé à Gemini uniquement après consentement explicite ; l’audio est traité en mémoire et n’est pas enregistré par l’application. La reconnaissance du navigateur peut appliquer ses propres conditions de traitement. La transcription n’évalue pas la prononciation et n’attribue aucune note phonétique.
+
+Un fournisseur compatible avec l’API OpenAI Chat Completions reste disponible comme solution de compatibilité si Gemini n’est pas configuré :
 
 - `AI_API_KEY` : clé secrète du fournisseur.
 - `AI_API_URL` : URL de l’API, facultative (par défaut `https://api.openai.com/v1/chat/completions`).
 - `AI_MODEL` : nom du modèle, facultatif (par défaut `gpt-4o-mini`).
 
-Ne placez jamais ces valeurs dans le code JavaScript public. Lorsqu’un fournisseur IA est configuré, la conversation ou le texte soumis à la correction lui est transmis ; l’interface l’indique à l’utilisateur. Configurez ses conditions de conservation et sa politique de confidentialité avant d’activer ce service.
+Ne placez jamais ces valeurs dans le code JavaScript public ni dans Git. Lorsqu’un fournisseur IA est configuré, la conversation ou le texte soumis à la correction lui est transmis ; l’interface l’indique à l’utilisateur. Les clés doivent être définies dans l’environnement serveur Render, jamais dans les fichiers publics. Les résultats d’écriture continuent d’être enregistrés dans l’historique pédagogique lié au compte.
 
 ## Installer sur téléphone
 
@@ -57,5 +66,6 @@ Les nouvelles tables sont ajoutées au schéma existant sans effacer les comptes
 - Le positionnement est indicatif, essentiellement fondé sur des questions et une production écrite non certifiée.
 - Les données de conversation, de production écrite et de progression sont enregistrées dans la base liée au compte ; l’historique du professeur peut être supprimé depuis les paramètres.
 - La version de démonstration du professeur ne remplace pas une IA conversationnelle ni un enseignant.
+- La dictée est disponible selon le navigateur ; son enregistrement de secours nécessite Gemini et le consentement de l’utilisateur. L’évaluation spécialisée de la prononciation n’est pas encore disponible ; aucune note phonétique n’est simulée.
 - Les exercices, les retours de correction et les statistiques doivent être enrichis et relus par des enseignants avant un usage de formation officiel.
 - L’application ne possède pas de compte administrateur, de récupération de mot de passe ni de vérification d’adresse e-mail.
