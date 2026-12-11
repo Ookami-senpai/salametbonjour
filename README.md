@@ -50,6 +50,8 @@ Pour tester OpenAI, créez une clé API OpenAI et ajoutez ces variables au servi
 
 Sans `AI_PROVIDER`, Gemini reste prioritaire si sa clé est configurée ; sinon, l’application utilise le fournisseur compatible OpenAI si `AI_API_KEY` est définie. Les deux fournisseurs renvoient les corrections structurées utilisées par l’application. La dictée de secours par enregistrement continue d’utiliser Gemini, même lorsque le professeur utilise OpenAI ; elle n’est disponible que si `GEMINI_API_KEY` est aussi configurée.
 
+Les journaux Render contiennent des événements `ai.upstream.*` indiquant le fournisseur, le modèle, le statut HTTP, la durée, l’identifiant de requête et les limites/quota renvoyés par le fournisseur. Les détails d’erreur sont limités au type, au code et au paramètre ; les clés, les messages de l’apprenant et les réponses du modèle ne sont pas journalisés.
+
 Ne placez jamais ces valeurs dans le code JavaScript public ni dans Git. Lorsqu’un fournisseur IA est configuré, la conversation ou le texte soumis à la correction lui est transmis ; l’interface l’indique à l’utilisateur. Les clés doivent être définies dans l’environnement serveur Render, jamais dans les fichiers publics. Les résultats d’écriture continuent d’être enregistrés dans l’historique pédagogique lié au compte.
 
 ## Installer sur téléphone

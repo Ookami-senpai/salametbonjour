@@ -326,6 +326,58 @@ test('professeur de démonstration et expression écrite restent côté serveur'
         /AI_PROVIDER doit être/
       );
     });
+
+    test('les erreurs fournisseur IA journalisent le quota et les limites sans exposer de secrets ni de messages', async () => {
+      const entries = [];
+      const logger = {
+        info: message => entries.push(message),
+        error: message => entries.push(message)
+      };
+      const service = createAiService({
+        env: {
+          AI_PROVIDER: 'openai-compatible',
+          AI_API_KEY: 'test-secret',
+          AI_API_URL: 'https://api.groq.com/openai/v1/chat/completions?token=query-secret',
+          AI_MODEL: 'openai/gpt-oss-20b'
+        },
+        logger,
+        fetchImpl: async () => new Response(JSON.stringify({
+          error: {
+            type: 'tokens',
+            code: 'rate_limit_exceeded',
+            message: 'Provider rejected token test-secret and private user message'
+          }
+        }), {
+          status: 429,
+          headers: {
+            'Content-Type': 'application/json',
+            'Retry-After': '8',
+            'X-Request-Id': 'request-123',
+            'X-RateLimit-Limit-Tokens': '18000',
+            'X-RateLimit-Remaining-Tokens': '0',
+            'X-RateLimit-Reset-Tokens': '7s'
+          }
+        })
+      });
+
+      await assert.rejects(
+        service.generate([{ role: 'user', content: 'private user message' }], 'chat', 'A2'),
+        error => error.status === 429
+      );
+      assert.equal(entries.length, 1);
+      const logged = JSON.parse(entries[0]);
+      assert.equal(logged.event, 'ai.upstream.http_error');
+      assert.equal(logged.provider, 'openai-compatible');
+      assert.equal(logged.model, 'openai/gpt-oss-20b');
+      assert.equal(logged.endpoint, 'https://api.groq.com/openai/v1/chat/completions');
+      assert.equal(logged.status, 429);
+      assert.equal(logged.requestId, 'request-123');
+      assert.equal(logged.rateLimits['retry-after'], '8');
+      assert.equal(logged.rateLimits['x-ratelimit-remaining-tokens'], '0');
+      assert.equal(logged.upstreamError.code, 'rate_limit_exceeded');
+      assert.doesNotMatch(entries[0], /test-secret|query-secret|private user message/);
+    });
+
     const cookie = registration.cookie.split(';')[0];
     const correction = await running.request('/api/teacher', {
       method: 'POST', cookie,
