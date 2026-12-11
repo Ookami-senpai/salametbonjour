@@ -503,6 +503,10 @@ function createApp({
           return json(res, 200, { ok: true, intervalDays });
         }
         if (req.method === 'GET' && url.pathname === '/api/teacher') {
+          await db.run(
+            "DELETE FROM teacher_messages WHERE user_id = ? AND role = 'user' AND id > COALESCE((SELECT MAX(id) FROM teacher_messages WHERE user_id = ? AND role = 'assistant'), 0)",
+            [user.id, user.id]
+          );
           const messages = await db.all(
             'SELECT role, content, created_at FROM teacher_messages WHERE user_id = ? ORDER BY id DESC LIMIT 40',
             [user.id]
@@ -532,13 +536,14 @@ function createApp({
             return json(res, 400, { error: 'Écrivez un message de 2 000 caractères maximum et choisissez un mode valide.' });
           }
           const profile = await learnerProfile(user.id);
-          await db.run('INSERT INTO teacher_messages (user_id, role, content, created_at) VALUES (?, ?, ?, ?)', [user.id, 'user', message, Date.now()]);
           const history = await db.all(
             'SELECT role, content FROM teacher_messages WHERE user_id = ? ORDER BY id DESC LIMIT 12',
             [user.id]
           );
-          const result = await assistantReply(history.reverse(), input.mode, profile.current_level);
+          const conversation = [...history.reverse().slice(-11), { role: 'user', content: message }];
+          const result = await assistantReply(conversation, input.mode, profile.current_level);
           const reply = formatFeedback(result);
+          await db.run('INSERT INTO teacher_messages (user_id, role, content, created_at) VALUES (?, ?, ?, ?)', [user.id, 'user', message, Date.now()]);
           await db.run('INSERT INTO teacher_messages (user_id, role, content, created_at) VALUES (?, ?, ?, ?)', [user.id, 'assistant', reply, Date.now()]);
           await db.run('DELETE FROM teacher_messages WHERE user_id = ? AND id NOT IN (SELECT id FROM teacher_messages WHERE user_id = ? ORDER BY id DESC LIMIT 40)', [user.id, user.id]);
           return json(res, 200, {

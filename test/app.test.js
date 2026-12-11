@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../server');
+const { openDatabase } = require('../db');
 const lessons = require('../lessons');
 const assessments = require('../assessments');
 const placement = require('../placement');
@@ -505,6 +506,68 @@ test('professeur de démonstration et expression écrite restent côté serveur'
 
       await assert.rejects(service.transcribeAudio(audio, 'video/webm'), error => error.status === 415);
       await assert.rejects(service.transcribeAudio(Buffer.alloc(10), 'audio/webm'), error => error.status === 413);
+    });
+
+    test('un message envoyé au professeur n’est enregistré que si Gemini répond', async () => {
+      const aiService = {
+        provider: 'gemini',
+        configured: true,
+        generate: async () => {
+          const error = new Error('Gemini met trop de temps à répondre.');
+          error.status = 504;
+          throw error;
+        }
+      };
+      const running = await listen(':memory:', { aiService });
+      try {
+        const registration = await running.request('/api/register', {
+          method: 'POST',
+          body: { name: 'Samira', email: 'teacher-timeout@example.fr', password: 'motdepasse123' }
+        });
+        const cookie = registration.cookie.split(';')[0];
+
+        const response = await running.request('/api/teacher', {
+          method: 'POST',
+          cookie,
+          body: { mode: 'chat', message: 'Bonjour, peux-tu m’aider ?' }
+        });
+        assert.equal(response.status, 504);
+        assert.match(response.data.error, /trop de temps/);
+        assert.deepEqual((await running.request('/api/teacher', { cookie })).data.messages, []);
+      } finally {
+        await running.close();
+      }
+    });
+
+    test('l’historique supprime les anciens messages utilisateur restés sans réponse', async () => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'salam-bonjour-orphan-'));
+      const databasePath = path.join(directory, 'orphan.sqlite');
+      const running = await listen(databasePath);
+      let legacyDatabase;
+      try {
+        const registration = await running.request('/api/register', {
+          method: 'POST',
+          body: { name: 'Samira', email: 'teacher-orphan@example.fr', password: 'motdepasse123' }
+        });
+        const cookie = registration.cookie.split(';')[0];
+
+        legacyDatabase = openDatabase({ databasePath });
+        await legacyDatabase.ready;
+        const user = await legacyDatabase.get('SELECT id FROM users WHERE email = ?', ['teacher-orphan@example.fr']);
+        await legacyDatabase.run(
+          'INSERT INTO teacher_messages (user_id, role, content, created_at) VALUES (?, ?, ?, ?)',
+          [user.id, 'user', 'Message resté sans réponse avant le correctif.', Date.now()]
+        );
+        await legacyDatabase.close();
+        legacyDatabase = null;
+
+        const history = await running.request('/api/teacher', { cookie });
+        assert.deepEqual(history.data.messages, []);
+      } finally {
+        if (legacyDatabase) await legacyDatabase.close();
+        await running.close();
+        fs.rmSync(directory, { recursive: true, force: true });
+      }
     });
     assert.equal(writing.status, 200);
     assert.match(writing.data.feedback, /démonstration|règles ciblées|service IA/i);
