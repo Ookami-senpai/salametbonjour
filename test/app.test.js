@@ -378,6 +378,39 @@ test('professeur de démonstration et expression écrite restent côté serveur'
       assert.doesNotMatch(entries[0], /test-secret|query-secret|private user message/);
     });
 
+    test('une réponse IA au mauvais format journalise uniquement sa structure', async () => {
+      const entries = [];
+      const logger = {
+        info: message => entries.push(message),
+        error: message => entries.push(message)
+      };
+      const service = createAiService({
+        env: {
+          AI_PROVIDER: 'openai-compatible',
+          AI_API_KEY: 'test-secret',
+          AI_MODEL: 'openai/gpt-oss-20b'
+        },
+        logger,
+        fetchImpl: async () => new Response(JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({
+            reply: 'private model text',
+            hasCorrection: false,
+            correction: ['private user text']
+          }) } }]
+        }), { status: 200 })
+      });
+
+      await assert.rejects(
+        service.generate([{ role: 'user', content: 'private user text' }], 'chat', 'A2'),
+        /format attendu/
+      );
+      const diagnostic = entries.map(JSON.parse).find(entry => entry.event === 'ai.upstream.invalid_response');
+      assert.ok(diagnostic);
+      assert.equal(diagnostic.provider, 'openai-compatible');
+      assert.equal(diagnostic.responseShape.correctionType, 'array');
+      assert.doesNotMatch(JSON.stringify(diagnostic), /private model text|private user text|test-secret/);
+    });
+
     const cookie = registration.cookie.split(';')[0];
     const correction = await running.request('/api/teacher', {
       method: 'POST', cookie,

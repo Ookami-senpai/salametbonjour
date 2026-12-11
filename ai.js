@@ -82,6 +82,44 @@ function validateFeedback(value) {
   return { reply: value.reply.trim(), hasCorrection: value.hasCorrection, correction };
 }
 
+function feedbackShape(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { topLevelType: Array.isArray(value) ? 'array' : typeof value };
+  }
+  const correction = value.correction;
+  return {
+    topLevelKeys: Object.keys(value).slice(0, 20),
+    replyType: typeof value.reply,
+    hasCorrectionType: typeof value.hasCorrection,
+    correctionType: correction === null ? 'null' : Array.isArray(correction) ? 'array' : typeof correction,
+    correctionKeys: correction && typeof correction === 'object' && !Array.isArray(correction)
+      ? Object.keys(correction).slice(0, 20)
+      : undefined,
+    correctionFieldTypes: correction && typeof correction === 'object' && !Array.isArray(correction)
+      ? Object.fromEntries(Object.entries(correction).slice(0, 20).map(([key, field]) => [
+        key,
+        field === null ? 'null' : Array.isArray(field) ? 'array' : typeof field
+      ]))
+      : undefined
+  };
+}
+
+function validateAndLogFeedback(value, { logger, provider, model, operation }) {
+  try {
+    return validateFeedback(value);
+  } catch (error) {
+    logger.error(JSON.stringify({
+      event: 'ai.upstream.invalid_response',
+      provider,
+      model,
+      operation,
+      validationError: error.message,
+      responseShape: feedbackShape(value)
+    }));
+    throw error;
+  }
+}
+
 function upstreamError(message, status = 502) {
   const error = new Error(message);
   error.status = status;
@@ -303,7 +341,7 @@ function createAiService({ env = process.env, fetchImpl = fetch, logger = consol
         error.cause = cause;
         throw error;
       }
-      return validateFeedback(result);
+      return validateAndLogFeedback(result, { logger, provider: 'Gemini', model, operation: 'conversation' });
     }
 
     const endpoint = env.AI_API_URL || 'https://api.openai.com/v1/chat/completions';
@@ -384,7 +422,7 @@ function createAiService({ env = process.env, fetchImpl = fetch, logger = consol
       error.cause = cause;
       throw error;
     }
-    return validateFeedback(result);
+    return validateAndLogFeedback(result, { logger, provider, model, operation: 'conversation' });
   }
 
   async function transcribeAudio(audio, mimeType) {
