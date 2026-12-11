@@ -1,10 +1,15 @@
 :root {
   color-scheme: light;
-  --ink: #263d34;
-  --muted: #78877c;
-  --green: #28584b;
-  --cream: #f8f6f0;
-  --line: #e9e9df;
+  --ink: #394457;
+  --muted: #77859a;
+  --green: #ad5e83;
+  --cream: #fbf8fc;
+  --line: #eee6f0;
+  --rose: #bd7093;
+  --rose-soft: #f8eaf1;
+  --sky: #73a9c5;
+  --sky-soft: #eaf5fa;
+  --lavender: #f2eef8;
   --serif: Georgia, 'Times New Roman', serif;
   font-family: Arial, sans-serif;
 }
@@ -213,3 +218,74 @@ input::placeholder { color: #b9c1b9; }
   .conversation { padding: 20px; }
   .chat-row { max-width: 95%; }
 }
+
+body { background: linear-gradient(135deg, #fcf8fb 0%, #f5f9fc 100%); }
+button:focus-visible, a:focus-visible, input:focus-visible { outline-color: var(--sky); }
+.topbar { border-color: var(--line); background: #fffafdcc; }
+.brand-mark { color: #fff; background: var(--rose); }
+.brand-amp, h1 em, .hero-ar { color: var(--rose); }
+.brand small, .header-note, .user-greeting { color: #8390a3; }
+.header-note span, .user-greeting span, .card-sparkle { color: var(--rose); }
+.text-button, .back-button { color: #628da5; }
+.text-button span, .back-button span { color: #8797a6; }
+.eyebrow { color: #a66083; }
+.eyebrow-dot { background: var(--rose); }
+.feature-icon { background: var(--rose-soft); color: #a9567c; }
+.feature-icon.peach { background: var(--sky-soft); color: #5f98b4; }
+.feature-icon.yellow { background: var(--lavender); color: #8873a4; }
+.auth-card { border-color: #efe5ef; box-shadow: 0 18px 55px #6d52700d; }
+.auth-tabs { background: #f8eff5; }
+.auth-tabs button { color: #8490a2; }
+.auth-tabs button.active { color: var(--green); box-shadow: 0 2px 6px #63455b14; }
+.auth-ar, .lesson-title-ar, .content-heading p, .quiz-help,
+.conversation-heading p, .scene .arabic, .chat-ar { color: #a76d8a; }
+label span { color: #8e9aab; }
+input { border-color: #e8e8ef; background: #fff; }
+input:focus-visible { border-color: var(--sky); }
+.button-primary { background: var(--green); }
+.button-primary:hover { background: #91466c; }
+.bottom-strip { background: linear-gradient(100deg, #f8eaf1, #eaf5fa); color: #73869a; }
+.strip-star { color: var(--rose); }
+.footer { color: #8c98a8; }
+.wave, .section-heading h2 span { color: var(--rose); }
+.dashboard-heading p, .progress-card p, .lesson-description,
+.content-help, .audio-note, .conversation-help { color: #7d8ba0; }
+.dashboard-heading .dashboard-ar { color: #a76d8a; }
+.progress-card { border-color: var(--line); box-shadow: 0 8px 24px #6d52700a; }
+.progress-percent { color: var(--rose); }
+.progress-track, .progress-track::-webkit-progress-bar { background: #e8f2f7; }
+.progress-track::-webkit-progress-value { background: linear-gradient(90deg, #d98eae, #80b8d1); }
+.progress-track::-moz-progress-bar { background: linear-gradient(90deg, #d98eae, #80b8d1); }
+.journey-banner { background: linear-gradient(110deg, #b66b8d, #79aeca); }
+.journey-icon { color: #fff; }
+.banner-kicker, .journey-banner p, .journey-banner div > span { color: #fff; }
+.button-light { background: #fff; color: #76516c; }
+.lesson-card { border-color: var(--line); box-shadow: 0 5px 18px #6d527008; }
+.lesson-card:hover { box-shadow: 0 9px 25px #6d527014; }
+.lesson-icon { background: var(--lavender); }
+.lesson-number, .lesson-description { color: #8290a1; }
+.lesson-category, .lesson-ar { color: #a76d8a; }
+.lesson-link, .success-text, .progress-label { color: #5589a3; }
+.step-number, .sound-button, .level-badge { background: var(--sky-soft); color: #4f8eaa; }
+.sound-button:hover { background: #d9edf6; }
+.word-card, .quiz-card, .conversation { border-color: var(--line); }
+.word-ar { color: #a76d8a; }
+.quiz-option { border-color: #e9e8ef; }
+.quiz-option span { background: var(--lavender); color: #817396; }
+.quiz-option:hover { border-color: #9dc8dc; }
+.quiz-option.correct { border-color: #88bacd; background: #eff8fb; }
+.quiz-option.incorrect { border-color: #d9a0b7; background: #fff5f8; }
+.retry-text { color: #ae6684; }
+.level-button { border-color: #e9e6ef; }
+.level-button.active { border-color: #d291ad; background: #fcf0f5; }
+.level-badge { background: #f5e5ee; color: #a55178; }
+.level-button small { color: #718fa3; }
+.situation-intro { background: linear-gradient(100deg, #f9eaf1, #edf6fa); }
+.situation-intro span { color: #a76d8a; }
+.scene { background: #f4f8fb; }
+.chat-label { color: #8293a5; }
+.chat-bubble { background: #eef6fa; }
+.own .chat-bubble { background: #f9edf3; }
+.conversation-complete { background: #eff7fa; }
+.conversation-complete > p { color: #568ba4; }
+.loading { color: #718da0; }
