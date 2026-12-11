@@ -306,9 +306,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--sky); }
   .auth-points > div { font-size: 11px; }
   .auth-card { padding: 23px; }
   .workspace { min-height: calc(100vh - 110px); padding: 0 0 35px; display: flex; flex-direction: column; gap: 14px; }
-  .sidebar { position: sticky; z-index: 3; top: 0; padding: 7px 8px; border-right: 0; border-left: 0; border-radius: 0; box-shadow: 0 5px 16px #30394a0a; }
+  .sidebar { position: sticky; z-index: 3; top: 0; width: 100%; min-width: 0; padding: 7px 8px; border-right: 0; border-left: 0; border-radius: 0; box-shadow: 0 5px 16px #30394a0a; }
   .sidebar-label, .sidebar-goal { display: none; }
-  .side-nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+  .side-nav { min-width: 0; max-width: 100%; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
   .nav-item { width: auto; min-width: max-content; padding: 9px 10px; font-size: 10px; }
   .nav-icon { width: auto; font-size: 13px; }
   .workspace-main { padding: 0 15px; }
