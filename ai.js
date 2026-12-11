@@ -26,6 +26,14 @@ const responseSchema = {
   },
   required: ['reply', 'hasCorrection', 'correction']
 };
+const openAiResponseSchema = {
+  ...responseSchema,
+  additionalProperties: false,
+  properties: {
+    ...responseSchema.properties,
+    correction: { ...correctionSchema, additionalProperties: false }
+  }
+};
 const AUDIO_MIME_TYPES = new Set([
   'audio/aac',
   'audio/flac',
@@ -360,7 +368,14 @@ function createAiService({ env = process.env, fetchImpl = fetch, logger = consol
           ],
           temperature: 0.4,
           max_tokens: 1200,
-          response_format: { type: 'json_object' }
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'teacher_feedback',
+              strict: true,
+              schema: openAiResponseSchema
+            }
+          }
         }),
         signal: AbortSignal.timeout(20000)
       });

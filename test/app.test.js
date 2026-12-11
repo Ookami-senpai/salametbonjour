@@ -310,7 +310,12 @@ test('professeur de démonstration et expression écrite restent côté serveur'
       assert.equal(requestOptions.headers.Authorization, 'Bearer test-secret');
       const request = JSON.parse(requestOptions.body);
       assert.equal(request.model, 'gpt-4o-mini');
-      assert.deepEqual(request.response_format, { type: 'json_object' });
+      assert.equal(request.response_format.type, 'json_schema');
+      assert.equal(request.response_format.json_schema.strict, true);
+      assert.deepEqual(request.response_format.json_schema.schema.required, ['reply', 'hasCorrection', 'correction']);
+      assert.deepEqual(request.response_format.json_schema.schema.properties.correction.required, [
+        'original', 'corrected', 'errorType', 'explanation', 'advice', 'cefrLevel', 'exercise'
+      ]);
       assert.match(request.messages[0].content, /chaque champ de correction/);
       assert.equal(await service.transcribeAudio(Buffer.alloc(512), 'audio/webm'), 'Bonjour.');
       assert.match(requestUrl, /:generateContent$/);
