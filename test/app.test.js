@@ -29,7 +29,7 @@ async function listen(databasePath) {
   }
   async function close() {
     await new Promise((resolve, reject) => app.server.close(error => error ? reject(error) : resolve()));
-    app.close();
+    await app.close();
   }
   return { request, close };
 }

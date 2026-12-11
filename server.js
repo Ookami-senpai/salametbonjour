@@ -4,7 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DatabaseSync } = require('node:sqlite');
+const { openDatabase, isUniqueViolation } = require('./db');
 const lessons = require('./lessons');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -17,31 +17,14 @@ const publicFiles = {
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png']
 };
 
-function createApp({ databasePath = path.join(__dirname, 'data', 'app.sqlite'), secureCookies = false } = {}) {
-  if (databasePath !== ':memory:') fs.mkdirSync(path.dirname(databasePath), { recursive: true });
-  const db = new DatabaseSync(databasePath);
-  db.exec(`
-    PRAGMA foreign_keys = ON;
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      salt TEXT NOT NULL,
-      created_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      expires_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS progress (
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      lesson_id TEXT NOT NULL,
-      completed_at INTEGER NOT NULL,
-      PRIMARY KEY (user_id, lesson_id)
-    );
-  `);
+function createApp({
+  databasePath = path.join(__dirname, 'data', 'app.sqlite'),
+  databaseUrl,
+  caCertificate,
+  allowInsecureLocal = false,
+  secureCookies = false
+} = {}) {
+  const db = openDatabase({ databasePath, databaseUrl, caCertificate, allowInsecureLocal });
   const attempts = new Map();
   const hashToken = token => crypto.createHash('sha256').update(token).digest('hex');
   const cookieOptions = `HttpOnly; SameSite=Strict; Path=/${secureCookies ? '; Secure' : ''}`;
@@ -51,21 +34,21 @@ function createApp({ databasePath = path.join(__dirname, 'data', 'app.sqlite'), 
     res.end(JSON.stringify(data));
   }
 
-  function session(req) {
+  async function session(req) {
     const cookie = (req.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('session='));
     const token = cookie ? cookie.slice('session='.length) : '';
     if (!/^[a-f0-9]{64}$/.test(token)) return null;
-    return db.prepare(`
+    return db.get(`
       SELECT users.id, users.name, users.email
       FROM sessions JOIN users ON sessions.user_id = users.id
       WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-    `).get(hashToken(token), Date.now()) || null;
+    `, [hashToken(token), Date.now()]);
   }
 
-  function newSession(userId) {
+  async function newSession(userId) {
     const token = crypto.randomBytes(32).toString('hex');
-    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
-    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(hashToken(token), userId, Date.now() + 30 * DAY);
+    await db.run('DELETE FROM sessions WHERE expires_at <= ?', [Date.now()]);
+    await db.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', [hashToken(token), userId, Date.now() + 30 * DAY]);
     return `session=${token}; ${cookieOptions}; Max-Age=${30 * 24 * 60 * 60}`;
   }
 
@@ -109,7 +92,11 @@ function createApp({ databasePath = path.join(__dirname, 'data', 'app.sqlite'), 
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
     try {
+      await db.ready;
       const url = new URL(req.url, 'http://localhost');
+      if (req.method === 'GET' && url.pathname === '/health') {
+        return json(res, 200, { ok: true });
+      }
       if (req.method === 'GET' && publicFiles[url.pathname]) {
         const [file, type] = publicFiles[url.pathname];
         res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
@@ -136,38 +123,47 @@ function createApp({ databasePath = path.join(__dirname, 'data', 'app.sqlite'), 
           if (name.length < 1 || name.length > 50 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || password.length < 8 || password.length > 128) {
             return json(res, 400, { error: 'Vérifiez votre prénom, votre adresse e-mail et votre mot de passe (8 à 128 caractères).' });
           }
-          if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+          const existing = await db.get('SELECT id FROM users WHERE email = ?', [email]);
+          if (existing) {
             return json(res, 409, { error: 'Cette adresse e-mail est déjà utilisée.' });
           }
           const salt = crypto.randomBytes(16).toString('hex');
           const passwordHash = crypto.scryptSync(password, salt, 64).toString('hex');
-          const result = db.prepare('INSERT INTO users (name, email, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?)').run(name, email, passwordHash, salt, Date.now());
-          return json(res, 201, { user: { name, email } }, { 'Set-Cookie': newSession(Number(result.lastInsertRowid)) });
+          try {
+            await db.run('INSERT INTO users (name, email, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?)', [name, email, passwordHash, salt, Date.now()]);
+          } catch (error) {
+            if (isUniqueViolation(error)) {
+              return json(res, 409, { error: 'Cette adresse e-mail est déjà utilisée.' });
+            }
+            throw error;
+          }
+          const user = await db.get('SELECT id FROM users WHERE email = ?', [email]);
+          return json(res, 201, { user: { name, email } }, { 'Set-Cookie': await newSession(user.id) });
         }
-        const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+        const user = await db.get('SELECT * FROM users WHERE email = ?', [email]);
         if (password.length > 128) return json(res, 401, { error: 'Adresse e-mail ou mot de passe incorrect.' });
         const candidate = crypto.scryptSync(password, user ? user.salt : '00000000000000000000000000000000', 64);
         const expected = user ? Buffer.from(user.password_hash, 'hex') : Buffer.alloc(64);
         if (!user || !crypto.timingSafeEqual(candidate, expected)) {
           return json(res, 401, { error: 'Adresse e-mail ou mot de passe incorrect.' });
         }
-        return json(res, 200, { user: { name: user.name, email: user.email } }, { 'Set-Cookie': newSession(user.id) });
+        return json(res, 200, { user: { name: user.name, email: user.email } }, { 'Set-Cookie': await newSession(user.id) });
       }
       if (req.method === 'GET' && url.pathname === '/api/me') {
-        const user = session(req);
+        const user = await session(req);
         return json(res, 200, { user: user ? { name: user.name, email: user.email } : null });
       }
       if (req.method === 'POST' && url.pathname === '/api/logout') {
         const cookie = (req.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('session='));
         const token = cookie ? cookie.slice('session='.length) : '';
-        if (/^[a-f0-9]{64}$/.test(token)) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+        if (/^[a-f0-9]{64}$/.test(token)) await db.run('DELETE FROM sessions WHERE token_hash = ?', [hashToken(token)]);
         return json(res, 200, { ok: true }, { 'Set-Cookie': `session=; ${cookieOptions}; Max-Age=0` });
       }
       if (url.pathname.startsWith('/api/')) {
-        const user = session(req);
+        const user = await session(req);
         if (!user) return json(res, 401, { error: 'Connectez-vous pour continuer.' });
         if (req.method === 'GET' && url.pathname === '/api/lessons') {
-          const completed = db.prepare('SELECT lesson_id FROM progress WHERE user_id = ?').all(user.id).map(row => row.lesson_id);
+          const completed = (await db.all('SELECT lesson_id FROM progress WHERE user_id = ?', [user.id])).map(row => row.lesson_id);
           return json(res, 200, { lessons, completed });
         }
         if (req.method === 'POST' && url.pathname === '/api/progress') {
@@ -176,7 +172,7 @@ function createApp({ databasePath = path.join(__dirname, 'data', 'app.sqlite'), 
           const level = input.level === undefined ? 1 : input.level;
           if (!Number.isInteger(level) || level < 1 || level > 3) return json(res, 400, { error: 'Niveau inconnu.' });
           const progressId = level === 1 ? input.lessonId : `${input.lessonId}:${level}`;
-          db.prepare('INSERT OR IGNORE INTO progress (user_id, lesson_id, completed_at) VALUES (?, ?, ?)').run(user.id, progressId, Date.now());
+          await db.run('INSERT INTO progress (user_id, lesson_id, completed_at) VALUES (?, ?, ?) ON CONFLICT (user_id, lesson_id) DO NOTHING', [user.id, progressId, Date.now()]);
           return json(res, 200, { ok: true });
         }
       }
@@ -187,14 +183,34 @@ function createApp({ databasePath = path.join(__dirname, 'data', 'app.sqlite'), 
       else res.destroy(error);
     }
   });
-  return { server, close: () => db.close() };
+  return { server, close: () => db.close(), ready: db.ready };
 }
 
 if (require.main === module) {
-  const host = process.env.HOST || '127.0.0.1';
+  const host = process.env.HOST || '0.0.0.0';
   const port = Number(process.env.PORT || 3000);
-  const app = createApp({ secureCookies: process.env.SECURE_COOKIES === 'true' });
-  app.server.listen(port, host, () => console.log(`Application disponible sur http://${host}:${port}`));
+  const app = createApp({
+    databaseUrl: process.env.DATABASE_URL,
+    caCertificate: process.env.DATABASE_CA_CERT,
+    allowInsecureLocal: process.env.ALLOW_INSECURE_DATABASE === 'true',
+    secureCookies: process.env.SECURE_COOKIES === 'true'
+  });
+
+  app.ready.catch(error => {
+    console.error('Impossible de préparer la base de données :', error.message);
+    process.exit(1);
+  }).then(() => {
+    app.server.listen(port, host, () => console.log(`Application disponible sur le port ${port}`));
+  });
+
+  const shutdown = () => {
+    app.server.close(async () => {
+      await app.close();
+      process.exit(0);
+    });
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
 module.exports = { createApp };
