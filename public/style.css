@@ -289,3 +289,37 @@ input:focus-visible { border-color: var(--sky); }
 .conversation-complete { background: #eff7fa; }
 .conversation-complete > p { color: #568ba4; }
 .loading { color: #718da0; }
+.level-section { margin-top: 48px; }
+.level-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 14px; }
+.level-section-heading h2 { margin: 8px 0; font: 400 34px var(--serif); color: var(--ink); }
+.level-section-heading h2 span { font: 400 15px Arial, sans-serif; color: var(--muted); }
+.level-section-heading p { max-width: 580px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.assessment-start { white-space: nowrap; }
+.button-secondary { background: var(--sky-soft); color: #497f99; border: 1px solid #d5eaf3; }
+.button-secondary:hover { background: #dff0f7; }
+.level-outcome { display: flex; gap: 8px; align-items: baseline; margin-bottom: 16px; padding: 11px 14px; border-radius: 9px; background: linear-gradient(100deg, #fcf0f5, #eff7fa); color: #718397; font-size: 11px; }
+.level-outcome strong { color: #a66083; }
+.course-objectives { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 25px; }
+.course-objectives > div { padding: 15px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.course-label { color: #a66083; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+.course-objectives p { margin: 8px 0 0; color: #66778c; font-size: 12px; line-height: 1.6; }
+.oral-card { margin-top: 22px; padding: 20px; border: 1px solid #e8e4ef; border-radius: 14px; background: linear-gradient(140deg, #fffafd, #f3f9fc); }
+.oral-instruction { margin: 15px 0 10px; color: #738399; font-size: 12px; line-height: 1.6; }
+.oral-target { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border-radius: 10px; background: white; color: var(--ink); font-size: 14px; line-height: 1.5; }
+.oral-target .sound-button { margin-left: auto; }
+.privacy-note { margin: 12px 0; color: #7c8797; font-size: 10px; line-height: 1.55; }
+.oral-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.oral-skip { text-align: left; }
+.oral-skip[hidden] { display: none; }
+.assessment-page { max-width: 900px; padding-top: 40px; padding-bottom: 60px; }
+.assessment-card { max-width: 720px; margin: 0 auto; padding: 30px; border: 1px solid var(--line); border-radius: 18px; background: white; box-shadow: 0 12px 35px #6d52700b; }
+.assessment-card h1 { margin: 12px 0; font: 400 36px var(--serif); }
+.assessment-card > p { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.assessment-progress { margin: 22px 0 12px; color: #a66083; font-size: 11px; font-weight: 700; letter-spacing: .5px; }
+@media (max-width: 700px) {
+  .level-section-heading { align-items: stretch; flex-direction: column; }
+  .level-section-heading .button { align-self: flex-start; }
+  .course-objectives { grid-template-columns: 1fr; }
+  .assessment-card { padding: 22px; }
+  .assessment-card h1 { font-size: 30px; }
+}

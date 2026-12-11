@@ -3,6 +3,7 @@
 const app = document.querySelector('#app');
 const headerActions = document.querySelector('#header-actions');
 const state = { user: null, lessons: [], completed: [], lesson: null, authMode: 'register' };
+const cefrLevels = ['A1', 'A2', 'B1', 'B2'];
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
 async function api(url, data) {
@@ -50,11 +51,11 @@ function renderAuth() {
         <div class="eyebrow"><span class="eyebrow-dot"></span> VOTRE NOUVEAU DÉPART COMMENCE ICI</div>
         <h1>Le français,<br><em>à votre rythme.</em></h1>
         <p class="arabic hero-ar" lang="ar" dir="rtl">تعلم الفرنسية، خطوة بخطوة</p>
-        <p class="hero-description">Les premiers mots, les petites conversations, la vie de tous les jours. Apprenez depuis le début, en toute confiance.</p>
+        <p class="hero-description">Des premiers mots à l’argumentation avancée : progressez de A1 à B2 avec des cours guidés, des explications en arabe et des mini-tests.</p>
         <div class="hero-features">
           <div><span class="feature-icon">✦</span><span><strong>Vraiment débutant</strong><small>On commence ensemble à zéro</small></span></div>
           <div><span class="feature-icon peach">文</span><span><strong>Avec l’arabe</strong><small>Pour comprendre à chaque étape</small></span></div>
-          <div><span class="feature-icon yellow">♫</span><span><strong>À voix haute</strong><small>Écoutez et répétez les mots</small></span></div>
+          <div><span class="feature-icon yellow">♫</span><span><strong>À voix haute</strong><small>Écoutez, répétez et vérifiez une transcription</small></span></div>
         </div>
         <div class="welcome-quote">« Chaque grand voyage commence par un premier mot. »</div>
       </div>
@@ -123,6 +124,10 @@ function renderDashboard() {
   const total = state.lessons.length * 3;
   const percent = Math.round(count / total * 100);
   const next = state.lessons.find(lesson => [1, 2, 3].some(level => !state.completed.includes(progressId(lesson.id, level)))) || state.lessons[0];
+  const groupedLessons = cefrLevels.map(cefr => ({
+    cefr,
+    lessons: state.lessons.filter(lesson => lesson.cefr === cefr)
+  }));
   app.innerHTML = `
     <div class="dashboard page-wrap">
       <div class="dashboard-heading">
@@ -138,31 +143,56 @@ function renderDashboard() {
         </div>
       </div>
       <section class="journey-banner">
-        <div class="journey-icon">✺</div><div><div class="banner-kicker">3 NIVEAUX PAR LEÇON · ٣ مستويات لكل درس</div>
-          <h2>Des premiers mots aux conversations.</h2><p>Découvrez les bases, pratiquez une situation, puis échangez dans un dialogue guidé.</p>
-          <span lang="ar" dir="rtl">تعلم الأساسيات، تدرب على موقف، ثم شارك في حوار موجه</span></div>
+        <div class="journey-icon">✺</div><div><div class="banner-kicker">PARCOURS CECRL · A1 → B2</div>
+          <h2>Progressez du français débutant à avancé.</h2><p>Cours guidés, grammaire en contexte, mini-tests et pratique orale à chaque étape.</p>
+          <span lang="ar" dir="rtl">دروس موجهة وقواعد واختبارات قصيرة وتدرب شفهي</span></div>
         <button class="button button-light" id="continue">${count ? 'Continuer · متابعة' : 'Commencer · ابدأ'} <span>→</span></button>
       </section>
-      <div class="section-heading"><div><div class="eyebrow">APPRENEZ À VOTRE RYTHME</div><h2>Vos premières leçons <span>✳</span></h2></div>
-        <p lang="ar" dir="rtl">دروسك الأولى</p></div>
-      <div class="lesson-grid">${state.lessons.map((lesson, index) => {
-        const doneCount = [1, 2, 3].filter(level => state.completed.includes(progressId(lesson.id, level))).length;
-        return `<button class="lesson-card" data-lesson="${lesson.id}">
-          <div class="lesson-top"><span class="lesson-icon">${lesson.icon}</span><span class="lesson-number">${doneCount === 3 ? '✓ TERMINÉE' : `LEÇON ${String(index + 1).padStart(2, '0')}`}</span></div>
-          <span class="lesson-category">${escapeHtml(lesson.category)}</span><strong>${escapeHtml(lesson.title)}</strong>
-          <span class="lesson-ar arabic" lang="ar" dir="rtl">${escapeHtml(lesson.titleAr)}</span><span class="lesson-description">${escapeHtml(lesson.description)}</span>
-          <span class="lesson-description">${doneCount} / 3 niveaux terminés · مستويات مكتملة</span>
-          <span class="lesson-link">${doneCount ? 'Continuer ou revoir' : 'Découvrir la leçon'} <span>↗</span></span>
-        </button>`;
-      }).join('')}</div>
-      <p class="dashboard-note">✦ &nbsp; Prenez votre temps. Vous pouvez revoir chaque leçon autant de fois que vous le souhaitez.</p>
+      ${groupedLessons.map(({ cefr, lessons }) => {
+        const finishedTest = state.completed.includes(`assessment:${cefr}`);
+        return `<section class="level-section" aria-labelledby="heading-${cefr}">
+          <div class="level-section-heading">
+            <div><div class="eyebrow">NIVEAU CECRL</div><h2 id="heading-${cefr}">${cefr}<span> · ${escapeHtml(levelNames[cefr])}</span></h2>
+              <p>${escapeHtml(levelDescriptions[cefr])}</p></div>
+            <button class="button ${finishedTest ? 'button-secondary' : 'button-primary'} assessment-start" data-assessment="${cefr}">
+              ${finishedTest ? 'Revoir le mini-test' : `Mini-test ${cefr}`} <span>${finishedTest ? '✓' : '→'}</span>
+            </button>
+          </div>
+          <div class="level-outcome"><strong>${finishedTest ? 'Mini-test terminé' : 'À la fin du parcours'}</strong>
+            <span>${finishedTest ? 'Vous pouvez le refaire à tout moment.' : `Vérifiez les acquis ${cefr} par un mini-test écrit et oral.`}</span></div>
+          <div class="lesson-grid">${lessons.map(lesson => {
+            const doneCount = [1, 2, 3].filter(level => state.completed.includes(progressId(lesson.id, level))).length;
+            return `<button class="lesson-card" data-lesson="${escapeHtml(lesson.id)}">
+              <div class="lesson-top"><span class="lesson-icon">${escapeHtml(lesson.icon)}</span><span class="lesson-number">${doneCount === 3 ? '✓ TERMINÉE' : `${cefr} · ${String(lessons.indexOf(lesson) + 1).padStart(2, '0')}`}</span></div>
+              <span class="lesson-category">${escapeHtml(lesson.category)}</span><strong>${escapeHtml(lesson.title)}</strong>
+              <span class="lesson-ar arabic" lang="ar" dir="rtl">${escapeHtml(lesson.titleAr)}</span><span class="lesson-description">${escapeHtml(lesson.description)}</span>
+              <span class="lesson-description">${doneCount} / 3 étapes terminées · مراحل مكتملة</span>
+              <span class="lesson-link">${doneCount ? 'Continuer ou revoir' : 'Découvrir le cours'} <span>↗</span></span>
+            </button>`;
+          }).join('')}</div>
+        </section>`;
+      }).join('')}
+      <p class="dashboard-note">✦ &nbsp; Les exercices sont originaux et s’inspirent des compétences du CECRL ; ils ne remplacent ni un test officiel ni une certification.</p>
     </div>`;
   document.querySelector('#continue').addEventListener('click', () => renderLesson(next.id, firstIncompleteLevel(next)));
   document.querySelectorAll('[data-lesson]').forEach(button => button.addEventListener('click', () => {
     const lesson = state.lessons.find(item => item.id === button.dataset.lesson);
     renderLesson(lesson.id, firstIncompleteLevel(lesson));
   }));
+  document.querySelectorAll('[data-assessment]').forEach(button => button.addEventListener('click', () => {
+    renderAssessment(button.dataset.assessment);
+  }));
 }
+
+const levelNames = {
+  A1: 'Découverte', A2: 'Élémentaire', B1: 'Intermédiaire', B2: 'Avancé'
+};
+const levelDescriptions = {
+  A1: 'Se présenter, comprendre et utiliser des expressions très courantes.',
+  A2: 'Gérer des échanges simples, raconter et parler de projets.',
+  B1: 'Comprendre les points essentiels, raconter et défendre un avis.',
+  B2: 'Argumenter avec nuance, synthétiser et interagir avec aisance.'
+};
 
 function speak(text, errorBox) {
   if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
@@ -181,6 +211,127 @@ function speak(text, errorBox) {
   window.speechSynthesis.speak(utterance);
 }
 
+function speechRecognition() {
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
+
+function normalizeSpeech(text) {
+  return text.toLocaleLowerCase('fr-FR')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function transcriptionSimilarity(expected, actual) {
+  const left = normalizeSpeech(expected);
+  const right = normalizeSpeech(actual);
+  if (!left || !right) return 0;
+  const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= left.length; row += 1) {
+    let diagonal = previous[0];
+    previous[0] = row;
+    for (let column = 1; column <= right.length; column += 1) {
+      const above = previous[column];
+      previous[column] = Math.min(
+        previous[column] + 1,
+        previous[column - 1] + 1,
+        diagonal + (left[row - 1] === right[column - 1] ? 0 : 1)
+      );
+      diagonal = above;
+    }
+  }
+  return 1 - previous[right.length] / Math.max(left.length, right.length);
+}
+
+function oralPracticeMarkup(text) {
+  return `<section class="oral-card" aria-labelledby="oral-title">
+    <div class="content-heading"><span class="step-number">03</span><div><h2 id="oral-title">Mini-test oral</h2><p lang="ar" dir="rtl">اختبار شفهي قصير</p></div></div>
+    <p class="oral-instruction">Écoutez la phrase, puis prononcez-la à votre tour pour vérifier sa transcription.</p>
+    <div class="oral-target"><strong>${escapeHtml(text)}</strong><button class="sound-button" id="listen-oral-target" aria-label="Écouter la phrase attendue">▶</button></div>
+    <p class="privacy-note">La reconnaissance peut traiter la voix via le service de votre navigateur ou de votre appareil. Cette application n’enregistre ni ne stocke l’audio. Le résultat compare le texte reconnu : il ne note pas précisément l’accent ou les sons.</p>
+    <p id="oral-message" class="quiz-message" role="status" aria-live="polite"></p>
+    <div class="oral-actions"><button class="button button-secondary" id="record-oral">🎙️ Vérifier ma prononciation</button>
+      <button class="text-button oral-skip" id="skip-oral" hidden>Continuer sans évaluation orale</button></div>
+  </section>`;
+}
+
+function bindOralPractice(text, onPass, onUnavailable) {
+  const Recognition = speechRecognition();
+  const recordButton = document.querySelector('#record-oral');
+  const skipButton = document.querySelector('#skip-oral');
+  const message = document.querySelector('#oral-message');
+  const listenButton = document.querySelector('#listen-oral-target');
+  const errorBox = document.querySelector('#audio-error');
+  listenButton.addEventListener('click', () => speak(text, errorBox));
+
+  function unavailable(reason) {
+    message.textContent = reason;
+    message.className = 'quiz-message retry-text';
+    skipButton.hidden = false;
+    recordButton.disabled = true;
+    onUnavailable();
+  }
+
+  skipButton.addEventListener('click', () => {
+    message.textContent = 'Évaluation vocale ignorée : votre parcours continue sans note orale.';
+    message.className = 'quiz-message retry-text';
+    skipButton.hidden = true;
+    onPass();
+  });
+
+  if (!Recognition) {
+    recordButton.hidden = true;
+    unavailable('La reconnaissance vocale n’est pas disponible dans ce navigateur. Vous pouvez continuer sans évaluation orale.');
+    return;
+  }
+
+  recordButton.addEventListener('click', () => {
+    const recognizer = new Recognition();
+    recognizer.lang = 'fr-FR';
+    recognizer.continuous = false;
+    recognizer.interimResults = false;
+    recordButton.disabled = true;
+    message.textContent = 'Écoute en cours… Parlez clairement après le signal.';
+    message.className = 'quiz-message';
+    recognizer.onresult = event => {
+      const spoken = event.results[0][0].transcript;
+      if (transcriptionSimilarity(text, spoken) >= 0.82) {
+        message.textContent = `Phrase reconnue : « ${spoken} ». L’évaluation reste approximative et porte sur la transcription.`;
+        message.className = 'quiz-message success-text';
+        recordButton.hidden = true;
+        onPass();
+      } else {
+        message.textContent = `La reconnaissance a compris « ${spoken} ». La phrase attendue est « ${text} ». Écoutez-la et réessayez.`;
+        message.className = 'quiz-message retry-text';
+        recordButton.disabled = false;
+      }
+    };
+    recognizer.onerror = event => {
+      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(event.error)) {
+        unavailable('L’évaluation vocale est indisponible (permission, micro ou service du navigateur). Vous pouvez continuer sans cette vérification.');
+      } else {
+        message.textContent = 'La phrase n’a pas été reconnue. Vérifiez le micro et réessayez.';
+        message.className = 'quiz-message retry-text';
+        recordButton.disabled = false;
+      }
+    };
+    recognizer.onend = () => {
+      if (!skipButton.hidden || recordButton.hidden) return;
+      recordButton.disabled = false;
+      if (message.textContent.startsWith('Écoute en cours')) {
+        message.textContent = 'Aucune phrase reconnue. Touchez le bouton et parlez près du micro.';
+        message.className = 'quiz-message retry-text';
+      }
+    };
+    try {
+      recognizer.start();
+    } catch (error) {
+      console.error('Impossible de démarrer la reconnaissance vocale :', error);
+      unavailable('Impossible de démarrer la reconnaissance dans ce navigateur. Vous pouvez continuer sans cette vérification.');
+    }
+  });
+}
+
 function renderLesson(id, level = 1) {
   const lesson = state.lessons.find(item => item.id === id);
   if (!lesson) return;
@@ -191,8 +342,13 @@ function renderLesson(id, level = 1) {
     <div class="lesson-page page-wrap">
       <button class="back-button" id="back">← &nbsp; Toutes les leçons <span lang="ar" dir="rtl">كل الدروس</span></button>
       <div class="lesson-intro"><span class="lesson-icon large">${lesson.icon}</span>
-        <div><div class="eyebrow">LEÇON &nbsp; / &nbsp; ${escapeHtml(lesson.category.toUpperCase())}</div><h1>${escapeHtml(lesson.title)}</h1>
+        <div><div class="eyebrow">${lesson.cefr} &nbsp; / &nbsp; ${escapeHtml(levelNames[lesson.cefr])} · ${escapeHtml(lesson.category.toUpperCase())}</div><h1>${escapeHtml(lesson.title)}</h1>
           <p class="arabic lesson-title-ar" lang="ar" dir="rtl">${escapeHtml(lesson.titleAr)}</p></div></div>
+      <section class="course-objectives">
+        <div><span class="course-label">OBJECTIF</span><p>${escapeHtml(lesson.objective)}</p></div>
+        <div><span class="course-label">GRAMMAIRE EN CONTEXTE</span><p>${escapeHtml(lesson.grammar)}</p></div>
+        <div><span class="course-label">CONSEIL EXAMEN</span><p>${escapeHtml(lesson.examTip)}</p></div>
+      </section>
       <nav class="level-nav" aria-label="Niveaux de la leçon">
         ${[['Les bases', 'الأساسيات'], ['En situation', 'في موقف'], ['Conversation guidée', 'حوار موجه']].map(([label, labelAr], index) => {
           const number = index + 1;
@@ -219,7 +375,7 @@ function renderLesson(id, level = 1) {
           <p id="audio-error" class="error" role="alert" hidden></p>
           <div class="word-list">${content.words.map((word, index) => `<div class="word-card"><button class="sound-button" data-word="${index}" aria-label="Écouter ${escapeHtml(word[0])}">▶</button>
             <div class="word-main"><strong>${escapeHtml(word[0])}</strong><small>${escapeHtml(word[2])}</small></div><span class="word-ar arabic" lang="ar" dir="rtl">${escapeHtml(word[1])}</span></div>`).join('')}</div>
-          <p class="audio-note">♫ &nbsp; La voix dépend de votre appareil. Cette version ne corrige pas encore la prononciation.</p>
+          <p class="audio-note">♫ &nbsp; Écoutez les exemples autant de fois que nécessaire, puis vérifiez la phrase orale ci-dessous.</p>
         </section>
         <section class="quiz-card"><div class="content-heading"><span class="step-number">02</span><div><h2>À vous de jouer !</h2><p lang="ar" dir="rtl">حان دورك!</p></div></div>
           <p class="quiz-question">${escapeHtml(content.question)}</p>
@@ -228,7 +384,16 @@ function renderLesson(id, level = 1) {
           <p id="quiz-message" class="quiz-message" role="status" aria-live="polite"></p>
           <button class="button button-primary full" id="finish" hidden>Terminer le niveau · إنهاء المستوى <span>→</span></button>
         </section>
-      </div>`;
+      </div>
+      ${oralPracticeMarkup(content.oralTarget || content.words[0][0])}`;
+  let writtenPassed = false;
+  let oralPassed = false;
+  const finish = document.querySelector('#finish');
+  const updateFinish = () => { finish.hidden = !writtenPassed || !oralPassed; };
+  bindOralPractice(content.oralTarget || content.words[0][0], () => {
+    oralPassed = true;
+    updateFinish();
+  }, () => {});
   document.querySelectorAll('[data-word]').forEach(button => button.addEventListener('click', () => {
     const errorBox = document.querySelector('#audio-error');
     errorBox.hidden = true;
@@ -241,7 +406,8 @@ function renderLesson(id, level = 1) {
     button.classList.add(correct ? 'correct' : 'incorrect');
     message.textContent = correct ? 'Bravo, c’est la bonne réponse ! / أحسنت، الإجابة صحيحة!' : 'Presque ! Essayez encore. / حاول مرة أخرى';
     message.className = `quiz-message ${correct ? 'success-text' : 'retry-text'}`;
-    document.querySelector('#finish').hidden = !correct;
+    writtenPassed = correct;
+    updateFinish();
   }));
   document.querySelector('#finish').addEventListener('click', event => completeLevel(event.currentTarget, id, level));
   window.scrollTo(0, 0);
@@ -290,10 +456,16 @@ function renderConversation(lesson) {
           <p id="quiz-message" class="quiz-message" role="status" aria-live="polite"></p>
           <button class="button button-primary full" id="next-turn" hidden>${completedTurns.length + 1 === situation.dialogue.length ? 'Voir la fin · متابعة' : 'Continuer · متابعة'} <span>→</span></button>
         </div>` : `<div class="conversation-complete"><strong>Bravo, vous avez terminé le dialogue ! ✨</strong><p lang="ar" dir="rtl">أحسنت، لقد أكملت الحوار!</p>
-          <p id="quiz-message" class="quiz-message" role="status" aria-live="polite"></p>
-          <button class="button button-primary full" id="finish-conversation">Terminer le niveau · إنهاء المستوى <span>→</span></button></div>`}
+          ${oralPracticeMarkup(situation.dialogue[0].options[situation.dialogue[0].answer])}
+          <button class="button button-primary full" id="finish-conversation" hidden>Terminer le niveau · إنهاء المستوى <span>→</span></button></div>`}
       </section>`;
     if (!turn) {
+      const finish = document.querySelector('#finish-conversation');
+      bindOralPractice(
+        situation.dialogue[0].options[situation.dialogue[0].answer],
+        () => { finish.hidden = false; },
+        () => {}
+      );
       document.querySelector('#finish-conversation').addEventListener('click', event => completeLevel(event.currentTarget, lesson.id, 3));
       return;
     }
@@ -319,6 +491,107 @@ function renderConversation(lesson) {
   draw();
 }
 
+async function renderAssessment(cefr) {
+  const backToDashboard = '<button class="back-button" id="assessment-back">← &nbsp; Retour au parcours <span lang="ar" dir="rtl">العودة إلى المسار</span></button>';
+  renderHeader();
+  app.innerHTML = `<div class="assessment-page page-wrap">${backToDashboard}<p class="loading">Préparation du mini-test…</p></div>`;
+  document.querySelector('#assessment-back').addEventListener('click', renderDashboard);
+  try {
+    const result = await api('/api/assessment');
+    const assessment = result.assessments[cefr];
+    if (!assessment) throw new Error('Mini-test indisponible pour ce niveau.');
+    let questionIndex = 0;
+    const answers = [];
+    let oralPassed = false;
+    let writtenPassed = false;
+
+    function finishMarkup() {
+      return `<button class="button button-primary full" id="submit-assessment" ${oralPassed ? '' : 'hidden'}>Valider mon mini-test · إنهاء الاختبار <span>→</span></button>`;
+    }
+
+    function draw() {
+      const current = assessment.questions[questionIndex];
+      app.innerHTML = `<div class="assessment-page page-wrap">
+        ${backToDashboard}
+        <section class="assessment-card">
+          <div class="eyebrow">MINI-TEST CECRL · ${cefr}</div>
+          <h1>${escapeHtml(assessment.title)}</h1>
+          <p>${escapeHtml(assessment.description)}</p>
+          ${current ? `<div class="assessment-progress">Question ${questionIndex + 1} / ${assessment.questions.length}</div>
+            <p class="quiz-question">${escapeHtml(current.prompt)}</p>
+            <div class="quiz-options">${current.options.map((option, index) => `<button class="quiz-option" data-assessment-answer="${index}"><span>${String.fromCharCode(65 + index)}</span>${escapeHtml(option)}</button>`).join('')}</div>
+            <p id="assessment-message" class="quiz-message" role="status" aria-live="polite"></p>
+            <button class="button button-primary full" id="assessment-next" hidden>${questionIndex + 1 === assessment.questions.length ? 'Passer au test oral' : 'Question suivante'} <span>→</span></button>`
+            : `<div class="assessment-progress">Épreuve écrite terminée · ${assessment.questions.length} / ${assessment.questions.length}</div>
+              <p class="content-help">Terminez la vérification vocale pour valider le mini-test.</p>
+              ${oralPracticeMarkup(assessment.oral)}
+              ${finishMarkup()}`}
+        </section></div>`;
+      document.querySelector('#assessment-back').addEventListener('click', renderDashboard);
+
+      if (!current) {
+        const submit = document.querySelector('#submit-assessment');
+        bindOralPractice(assessment.oral, () => {
+          oralPassed = true;
+          submit.hidden = false;
+        }, () => {});
+        submit.addEventListener('click', async () => {
+          submit.disabled = true;
+          try {
+            await api('/api/assessment', { cefr, answers });
+            const key = `assessment:${cefr}`;
+            if (!state.completed.includes(key)) state.completed.push(key);
+            renderDashboard();
+            window.scrollTo(0, 0);
+          } catch (error) {
+            showError(document.querySelector('#oral-message'), error);
+            submit.disabled = false;
+          }
+        });
+        return;
+      }
+
+      document.querySelectorAll('[data-assessment-answer]').forEach(button => button.addEventListener('click', async () => {
+        const selected = Number(button.dataset.assessmentAnswer);
+        const answerButtons = [...document.querySelectorAll('[data-assessment-answer]')];
+        answerButtons.forEach(option => { option.disabled = true; });
+        let correct;
+        try {
+          const result = await api('/api/assessment/answer', {
+            cefr, questionIndex, answer: selected
+          });
+          correct = result.correct;
+        } catch (error) {
+          const message = document.querySelector('#assessment-message');
+          showError(message, error);
+          answerButtons.forEach(option => { option.disabled = false; });
+          return;
+        }
+        answerButtons.forEach(option => option.classList.remove('correct', 'incorrect'));
+        button.classList.add(correct ? 'correct' : 'incorrect');
+        const message = document.querySelector('#assessment-message');
+        message.textContent = correct ? 'Bonne réponse. Continuez ! / إجابة صحيحة، تابع!' : 'Ce n’est pas encore la bonne réponse. Réessayez.';
+        message.className = `quiz-message ${correct ? 'success-text' : 'retry-text'}`;
+        writtenPassed = correct;
+        if (correct) answers[questionIndex] = selected;
+        else delete answers[questionIndex];
+        answerButtons.forEach(option => { option.disabled = false; });
+        document.querySelector('#assessment-next').hidden = !writtenPassed;
+      }));
+      document.querySelector('#assessment-next').addEventListener('click', () => {
+        questionIndex += 1;
+        draw();
+      });
+    }
+
+    draw();
+  } catch (error) {
+    app.innerHTML = `<div class="assessment-page page-wrap">${backToDashboard}<p id="assessment-error" class="error" role="alert"></p></div>`;
+    showError(document.querySelector('#assessment-error'), error);
+    document.querySelector('#assessment-back').addEventListener('click', renderDashboard);
+  }
+}
+
 async function start() {
   try {
     const result = await api('/api/me');
@@ -337,3 +610,8 @@ async function start() {
 }
 
 start();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/service-worker.js')
+    .catch(error => console.error('Impossible de préparer l’installation hors ligne :', error));
+}

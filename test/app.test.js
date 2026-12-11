@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../server');
 const lessons = require('../lessons');
+const assessments = require('../assessments');
 
 async function listen(databasePath) {
   const app = createApp({ databasePath });
@@ -82,9 +83,14 @@ test('inscription, connexion et progression persistent et restent propres à cha
 });
 
 test('le contenu est cohérent et les fichiers de l’interface sont servis', async () => {
-  assert.ok(lessons.length >= 10);
+  assert.ok(lessons.length >= 30);
   assert.equal(new Set(lessons.map(lesson => lesson.id)).size, lessons.length);
+  assert.deepEqual([...new Set(lessons.map(lesson => lesson.cefr))].sort(), ['A1', 'A2', 'B1', 'B2']);
+  for (const cefr of ['A1', 'A2', 'B1', 'B2']) {
+    assert.ok(lessons.filter(lesson => lesson.cefr === cefr).length >= 8);
+  }
   for (const lesson of lessons) {
+    assert.ok(lesson.objective && lesson.grammar && lesson.examTip);
     assert.ok(lesson.words.length > 0);
     assert.ok(lesson.options[lesson.answer]);
     assert.ok(lesson.titleAr && lesson.questionAr);
@@ -100,10 +106,45 @@ test('le contenu est cohérent et les fichiers de l’interface sont servis', as
   }
   const running = await listen(':memory:');
   try {
-    for (const url of ['/', '/app.js', '/style.css', '/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png']) {
+    for (const url of ['/', '/app.js', '/style.css', '/manifest.webmanifest', '/service-worker.js', '/icon.svg', '/apple-touch-icon.png']) {
       assert.equal((await running.request(url)).status, 200, url);
     }
     assert.equal((await running.request('/api/register', { method: 'POST', body: { name: '', email: 'non valide', password: 'court' } })).status, 400);
+  } finally {
+    await running.close();
+  }
+});
+
+test('les mini-tests A1 à B2 sont valides et leur progression est enregistrée par compte', async () => {
+  for (const cefr of ['A1', 'A2', 'B1', 'B2']) {
+    const assessment = assessments[cefr];
+    assert.ok(assessment.title && assessment.description && assessment.oral);
+    assert.equal(assessment.questions.length, 5);
+    for (const question of assessment.questions) {
+      assert.ok(question.prompt && question.options[question.answer]);
+    }
+  }
+
+  const running = await listen(':memory:');
+  try {
+    assert.equal((await running.request('/api/assessment')).status, 401);
+    const register = await running.request('/api/register', {
+      method: 'POST',
+      body: { name: 'Nour', email: 'nour@example.fr', password: 'motdepasse123' }
+    });
+    const cookie = register.cookie.split(';')[0];
+    const publicAssessment = (await running.request('/api/assessment', { cookie })).data.assessments.A1;
+    assert.equal(publicAssessment.questions.length, 5);
+    assert.equal(Object.hasOwn(publicAssessment.questions[0], 'answer'), false);
+    assert.equal((await running.request('/api/assessment', { method: 'POST', cookie, body: { cefr: 'C2' } })).status, 400);
+    assert.equal((await running.request('/api/assessment', { method: 'POST', cookie, body: { cefr: 'A1', answers: [] } })).status, 400);
+    assert.equal((await running.request('/api/assessment/answer', {
+      method: 'POST', cookie, body: { cefr: 'A1', questionIndex: 0, answer: assessments.A1.questions[0].answer }
+    })).data.correct, true);
+    const answers = assessments.A1.questions.map(question => question.answer);
+    assert.equal((await running.request('/api/assessment', { method: 'POST', cookie, body: { cefr: 'A1', answers } })).status, 200);
+    assert.equal((await running.request('/api/assessment', { method: 'POST', cookie, body: { cefr: 'A1', answers } })).status, 200);
+    assert.ok((await running.request('/api/lessons', { cookie })).data.completed.includes('assessment:A1'));
   } finally {
     await running.close();
   }

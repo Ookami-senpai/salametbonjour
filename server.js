@@ -6,6 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { openDatabase, isUniqueViolation } = require('./db');
 const lessons = require('./lessons');
+const assessments = require('./assessments');
 
 const DAY = 24 * 60 * 60 * 1000;
 const publicFiles = {
@@ -13,6 +14,7 @@ const publicFiles = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
+  '/service-worker.js': ['service-worker.js', 'text/javascript; charset=utf-8'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png']
 };
@@ -99,7 +101,11 @@ function createApp({
       }
       if (req.method === 'GET' && publicFiles[url.pathname]) {
         const [file, type] = publicFiles[url.pathname];
-        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
+        res.writeHead(200, {
+          'Content-Type': type,
+          'Cache-Control': 'no-cache',
+          ...(url.pathname === '/service-worker.js' ? { 'Service-Worker-Allowed': '/' } : {})
+        });
         fs.createReadStream(path.join(__dirname, 'public', file)).pipe(res);
         return;
       }
@@ -162,6 +168,38 @@ function createApp({
       if (url.pathname.startsWith('/api/')) {
         const user = await session(req);
         if (!user) return json(res, 401, { error: 'Connectez-vous pour continuer.' });
+        if (req.method === 'GET' && url.pathname === '/api/assessment') {
+          const publicAssessments = Object.fromEntries(Object.entries(assessments).map(([cefr, assessment]) => [
+            cefr,
+            { ...assessment, questions: assessment.questions.map(({ prompt, options }) => ({ prompt, options })) }
+          ]));
+          return json(res, 200, { assessments: publicAssessments });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/assessment/answer') {
+          const input = await body(req);
+          if (!Object.hasOwn(assessments, input.cefr) || !Number.isInteger(input.questionIndex)
+            || input.questionIndex < 0 || input.questionIndex >= assessments[input.cefr].questions.length
+            || !Number.isInteger(input.answer)) {
+            return json(res, 400, { error: 'Réponse de mini-test invalide.' });
+          }
+          return json(res, 200, {
+            correct: input.answer === assessments[input.cefr].questions[input.questionIndex].answer
+          });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/assessment') {
+          const input = await body(req);
+          if (!Object.hasOwn(assessments, input.cefr)) return json(res, 400, { error: 'Niveau d’évaluation inconnu.' });
+          const assessment = assessments[input.cefr];
+          if (!Array.isArray(input.answers) || input.answers.length !== assessment.questions.length
+            || input.answers.some((answer, index) => !Number.isInteger(answer) || answer !== assessment.questions[index].answer)) {
+            return json(res, 400, { error: 'Réponses incorrectes : reprenez le mini-test.' });
+          }
+          await db.run(
+            'INSERT INTO progress (user_id, lesson_id, completed_at) VALUES (?, ?, ?) ON CONFLICT (user_id, lesson_id) DO NOTHING',
+            [user.id, `assessment:${input.cefr}`, Date.now()]
+          );
+          return json(res, 200, { ok: true });
+        }
         if (req.method === 'GET' && url.pathname === '/api/lessons') {
           const completed = (await db.all('SELECT lesson_id FROM progress WHERE user_id = ?', [user.id])).map(row => row.lesson_id);
           return json(res, 200, { lessons, completed });

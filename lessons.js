@@ -1,8 +1,9 @@
 'use strict';
 
 const situations = require('./situations');
+const curriculum = require('./curriculum');
 
-module.exports = [
+const foundations = [
   {
     id: 'bonjour', category: 'Premiers mots', categoryAr: 'الكلمات الأولى', icon: '👋',
     title: 'Dire bonjour', titleAr: 'إلقاء التحية', description: 'Les premiers mots pour entrer en contact.',
@@ -74,4 +75,13 @@ module.exports = [
     words: [['J’ai rendez-vous', 'لدي موعد', 'Pour annoncer votre rendez-vous.'], ['Je suis malade', 'أنا مريض أو مريضة', 'Pour expliquer que vous êtes malade.'], ['J’ai mal', 'أشعر بألم', 'Pour signaler une douleur.'], ['La pharmacie', 'الصيدلية', 'Pour acheter des médicaments.']],
     question: 'Que dire pour signaler une douleur ?', questionAr: 'ماذا تقول عندما تشعر بألم؟', options: ['J’ai mal', 'Je paie par carte', 'Bonjour'], answer: 0
   }
-].map(lesson => ({ ...lesson, situation: situations[lesson.id] }));
+].map(lesson => ({
+  ...lesson,
+  cefr: 'A1',
+  objective: lesson.description,
+  grammar: 'Les bases : vocabulaire concret, phrases affirmatives et questions simples.',
+  examTip: 'Comprenez la consigne et repérez les mots clés avant de choisir une réponse.',
+  situation: situations[lesson.id]
+}));
+
+module.exports = [...foundations, ...curriculum];

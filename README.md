@@ -1,8 +1,10 @@
 # Salam & Bonjour
 
-Première version de test pour apprendre le français depuis zéro avec des explications en arabe : 11 leçons, écoute des mots, petits quiz, création de compte, connexion et progression enregistrée.
+Application progressive d’apprentissage du français avec explications en arabe, 35 cours répartis sur les niveaux A1, A2, B1 et B2, écoute des mots, mini-tests écrits et oraux, création de compte, connexion et progression enregistrée.
 
-Chaque leçon propose trois niveaux accessibles à tout moment : les bases, des phrases en situation, puis un dialogue guidé à choix de réponses. La progression est sauvegardée séparément pour chaque niveau ; les leçons déjà terminées avant cette mise à jour restent comptées comme niveau 1 terminé. Le dialogue est préparé à l'avance : ce n'est pas une conversation libre ni une interaction avec une personne ou une IA. La météo et les nouvelles personnelles sont des exemples de conversation, pas des informations d'actualité en direct.
+Chaque cours présente un objectif, une notion de grammaire et un conseil de préparation, puis trois étapes : les bases, une situation et un dialogue guidé. Un mini-test final de cinq questions est proposé à chacun des quatre niveaux. Les exercices sont originaux et s’inspirent des compétences du CECRL ; ils ne reproduisent pas de sujets officiels, ne constituent pas une certification et ne garantissent pas la réussite à un examen.
+
+La pratique orale compare la transcription de la reconnaissance vocale du navigateur à une phrase cible. Ce contrôle approximatif peut accepter ou refuser une phrase à tort ; il ne mesure pas avec précision les phonèmes, l’accent ou la prosodie et ne remplace pas l’avis d’un professeur. Quand la reconnaissance n’est pas disponible, l’application signale cette limite et permet de continuer. Selon l’appareil, la voix peut être traitée par le service vocal du navigateur ou du fabricant ; l’application n’enregistre ni ne stocke l’audio.
 
 ## Lancer sur un ordinateur
 
@@ -17,7 +19,7 @@ Pour lancer les tests : `node --test`.
 
 ## Essayer sur un iPhone
 
-Pour une utilisation réelle et sûre, l'application doit être hébergée sur un serveur accessible en **HTTPS**. Une fois l'adresse HTTPS ouverte dans Safari sur l'iPhone : **Partager → Sur l'écran d'accueil**. Le serveur et sa base doivent rester disponibles ; ce prototype ne fonctionne pas hors connexion.
+L’application web progressive (PWA) s’ouvre sur iOS et Android dans un navigateur mobile et peut être ajoutée à l’écran d’accueil. Sur iPhone/iPad, ouvrez l’adresse HTTPS dans Safari puis **Partager → Sur l’écran d’accueil**. Sur Android, ouvrez-la dans Chrome puis choisissez **Installer l’application** ou **Ajouter à l’écran d’accueil**. L’application met en cache quelques fichiers d’interface, mais les comptes, les cours et la progression nécessitent une connexion réseau ; l’apprentissage complet hors connexion n’est pas disponible.
 
 Pour un essai temporaire sur un réseau Wi-Fi privé et de confiance uniquement, on peut lancer le serveur avec PowerShell :
 
@@ -28,10 +30,10 @@ node server.js
 
 Ouvrez `http://ADRESSE-IP-DE-L-ORDINATEUR:3000` dans Safari sur l'iPhone connecté au même réseau. L'adresse IPv4 de l'ordinateur est indiquée par `ipconfig`. Le pare-feu peut demander une autorisation. **HTTP ne chiffre pas les mots de passe : utilisez exclusivement des comptes et mots de passe de test, jamais des identifiants réels.** Ne faites pas cet essai sur un réseau public.
 
-## Limites de cette première version
+## Limites pédagogiques et techniques
 
-- L'écoute utilise la voix française de l'appareil et dépend du navigateur et des voix installées. L'application ne corrige pas la prononciation et n'enregistre pas la voix.
-- L'arabe utilisé est principalement l'arabe standard. Le contenu est un premier brouillon pédagogique à faire relire et tester.
+- La reconnaissance vocale du navigateur dépend de l’appareil, du navigateur, de la permission micro, du réseau et des services du fabricant. Les évaluations sont indicatives ; l’application ne certifie pas un niveau CECRL.
+- L’arabe utilisé est principalement l’arabe standard. Le contenu pédagogique et les traductions sont à faire relire par des enseignants et des locuteurs natifs avant un usage de formation officiel.
 - Il n'y a pas de récupération de mot de passe, de vérification d'adresse e-mail, de compte administrateur ni de sauvegarde automatique.
 - Il s'agit d'un prototype local, pas d'un service prêt à exposer publiquement. Avant une mise en ligne, prévoir notamment HTTPS, une politique de confidentialité, des sauvegardes, la protection des comptes et une revue de sécurité. Derrière un proxy HTTPS correctement configuré, démarrer avec `SECURE_COOKIES=true` pour activer l'attribut Secure des cookies. Ne jamais exposer directement le serveur HTTP sur Internet.
 

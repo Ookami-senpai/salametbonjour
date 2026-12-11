@@ -1,11 +1,11 @@
 {
   "name": "Salam & Bonjour",
   "short_name": "Salam Bonjour",
-  "description": "Apprendre le français au quotidien, à partir de zéro.",
+  "description": "Progressez du niveau A1 au B2 en français.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8f6f0",
-  "theme_color": "#f8f6f0",
+  "background_color": "#fbf8fc",
+  "theme_color": "#fbf8fc",
   "lang": "fr",
   "icons": [
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
