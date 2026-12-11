@@ -347,6 +347,37 @@ test('professeur de démonstration et expression écrite restent côté serveur'
       });
     });
 
+    test('Gemini distingue le délai réseau, une clé refusée et un modèle introuvable', async () => {
+      const timeoutService = createAiService({
+        env: { GEMINI_API_KEY: 'test-secret' },
+        fetchImpl: async () => {
+          const error = new Error('The operation was aborted due to timeout');
+          error.name = 'TimeoutError';
+          throw error;
+        }
+      });
+      await assert.rejects(timeoutService.generate([{ role: 'user', content: 'Bonjour' }], 'chat', 'A2'), error => {
+        assert.equal(error.status, 504);
+        assert.match(error.message, /trop de temps/);
+        return true;
+      });
+
+      for (const [status, expected] of [
+        [403, /refusé la clé API/],
+        [404, /modèle Gemini configuré est introuvable/]
+      ]) {
+        const service = createAiService({
+          env: { GEMINI_API_KEY: 'test-secret' },
+          fetchImpl: async () => new Response('{}', { status })
+        });
+        await assert.rejects(service.generate([{ role: 'user', content: 'Bonjour' }], 'chat', 'A2'), error => {
+          assert.equal(error.status, 502);
+          assert.match(error.message, expected);
+          return true;
+        });
+      }
+    });
+
     test('Gemini structure les corrections du professeur et de l’expression écrite sans modifier les données existantes', async () => {
       const structured = {
         reply: 'Bonne tentative. Regardons la construction du passé composé.',

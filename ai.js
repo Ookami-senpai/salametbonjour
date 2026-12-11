@@ -76,6 +76,13 @@ function upstreamError(message, status = 502) {
   return error;
 }
 
+function logUpstreamFailure(provider, operation, cause) {
+  console.error(`Échec réseau ${provider} (${operation})`, {
+    name: cause?.name || 'Error',
+    code: cause?.cause?.code || cause?.code || null
+  });
+}
+
 function instructionsFor(mode, level) {
   return `Tu es un professeur de français patient, bienveillant et exigeant pour un apprenant de niveau ${level}. Réponds en français simple adapté à ce niveau. Mode : ${mode}. Analyse le dernier message et le contexte. Dans reply, réponds naturellement, explique la notion si utile et relance l'apprenant avec une question ou un exercice. Si le message contient une erreur de français pertinente, renseigne hasCorrection=true et chaque champ de correction : phrase exacte d'origine, phrase corrigée, type d'erreur, explication, conseil, niveau parmi A2, A2+, B1, B1+, B2, exercice ciblé. Sinon, hasCorrection=false et tous les champs de correction vides. Ne confonds pas faute et simple préférence stylistique. N'invente aucune information et ne prétends pas certifier un niveau CECRL. Retourne uniquement l'objet JSON conforme au schéma.`;
 }
@@ -113,11 +120,15 @@ function createAiService({ env = process.env, fetchImpl = fetch } = {}) {
                 }
               }
             }),
-            signal: AbortSignal.timeout(20000)
+            signal: AbortSignal.timeout(60000)
           }
         );
       } catch (cause) {
-        const error = upstreamError('Impossible de joindre Gemini. Vérifiez la connexion et réessayez.');
+        logUpstreamFailure('Gemini', 'conversation', cause);
+        const message = cause?.name === 'TimeoutError'
+          ? 'Gemini met trop de temps à répondre. Réessayez dans quelques instants.'
+          : 'Render n’a pas réussi à joindre Gemini. Réessayez dans quelques instants.';
+        const error = upstreamError(message, 504);
         error.cause = cause;
         throw error;
       }
@@ -125,6 +136,12 @@ function createAiService({ env = process.env, fetchImpl = fetch } = {}) {
       if (!response.ok) {
         if (response.status === 429) {
           throw upstreamError('Le quota Gemini est momentanément atteint. Réessayez plus tard.', 429);
+        }
+        if (response.status === 401 || response.status === 403) {
+          throw upstreamError('Gemini a refusé la clé API. Vérifiez GEMINI_API_KEY et les autorisations du projet Google AI Studio.', 502);
+        }
+        if (response.status === 404) {
+          throw upstreamError('Le modèle Gemini configuré est introuvable. Vérifiez GEMINI_MODEL dans Render.', 502);
         }
         throw upstreamError('Gemini est indisponible pour le moment. Réessayez plus tard.');
       }
@@ -225,7 +242,11 @@ function createAiService({ env = process.env, fetchImpl = fetch } = {}) {
         }
       );
     } catch (cause) {
-      const error = upstreamError('Impossible de joindre Gemini pour transcrire l’audio. Vous pouvez réessayer ou saisir votre réponse au clavier.');
+      logUpstreamFailure('Gemini', 'transcription', cause);
+      const message = cause?.name === 'TimeoutError'
+        ? 'Gemini met trop de temps à transcrire cet audio. Réessayez ou saisissez votre réponse.'
+        : 'Render n’a pas réussi à joindre Gemini pour transcrire l’audio. Réessayez ou saisissez votre réponse.';
+      const error = upstreamError(message, 504);
       error.cause = cause;
       throw error;
     }
@@ -233,6 +254,12 @@ function createAiService({ env = process.env, fetchImpl = fetch } = {}) {
     if (!response.ok) {
       if (response.status === 429) {
         throw upstreamError('Le quota Gemini est momentanément atteint. Aucun audio n’a été conservé ; réessayez plus tard ou saisissez votre réponse.', 429);
+      }
+      if (response.status === 401 || response.status === 403) {
+        throw upstreamError('Gemini a refusé la clé API. Vérifiez GEMINI_API_KEY et les autorisations du projet Google AI Studio.', 502);
+      }
+      if (response.status === 404) {
+        throw upstreamError('Le modèle Gemini configuré est introuvable. Vérifiez GEMINI_MODEL dans Render.', 502);
       }
       throw upstreamError('Gemini n’a pas pu transcrire cet enregistrement. Vous pouvez réessayer ou saisir votre réponse.');
     }
