@@ -41,11 +41,14 @@ Si `GEMINI_API_KEY` est définie, Gemini est prioritaire. L’application n’ap
 
 Dans le professeur, la dictée utilise d’abord la reconnaissance vocale du navigateur lorsqu’elle est disponible. Si elle ne l’est pas, un enregistrement de secours (60 secondes maximum, 5 Mo maximum) est envoyé à Gemini uniquement après consentement explicite ; l’audio est traité en mémoire et n’est pas enregistré par l’application. La reconnaissance du navigateur peut appliquer ses propres conditions de traitement. La transcription n’évalue pas la prononciation et n’attribue aucune note phonétique.
 
-Un fournisseur compatible avec l’API OpenAI Chat Completions reste disponible comme solution de compatibilité si Gemini n’est pas configuré :
+Pour tester OpenAI, créez une clé API OpenAI et ajoutez ces variables au service Render :
 
-- `AI_API_KEY` : clé secrète du fournisseur.
-- `AI_API_URL` : URL de l’API, facultative (par défaut `https://api.openai.com/v1/chat/completions`).
-- `AI_MODEL` : nom du modèle, facultatif (par défaut `gpt-4o-mini`).
+- `AI_API_KEY` : clé secrète OpenAI.
+- `AI_PROVIDER` : définissez `openai-compatible` pour choisir OpenAI même si `GEMINI_API_KEY` est aussi définie.
+- `AI_MODEL` : modèle facultatif (par défaut `gpt-4o-mini`).
+- `AI_API_URL` : URL facultative (par défaut `https://api.openai.com/v1/chat/completions`).
+
+Sans `AI_PROVIDER`, Gemini reste prioritaire si sa clé est configurée ; sinon, l’application utilise le fournisseur compatible OpenAI si `AI_API_KEY` est définie. Les deux fournisseurs renvoient les corrections structurées utilisées par l’application. La dictée de secours par enregistrement continue d’utiliser Gemini, même lorsque le professeur utilise OpenAI ; elle n’est disponible que si `GEMINI_API_KEY` est aussi configurée.
 
 Ne placez jamais ces valeurs dans le code JavaScript public ni dans Git. Lorsqu’un fournisseur IA est configuré, la conversation ou le texte soumis à la correction lui est transmis ; l’interface l’indique à l’utilisateur. Les clés doivent être définies dans l’environnement serveur Render, jamais dans les fichiers publics. Les résultats d’écriture continuent d’être enregistrés dans l’historique pédagogique lié au compte.
 

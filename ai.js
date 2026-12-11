@@ -38,6 +38,18 @@ const AUDIO_MIME_TYPES = new Set([
 ]);
 
 function providerFor(env) {
+  const selectedProvider = env.AI_PROVIDER?.trim().toLowerCase();
+  if (selectedProvider === 'gemini') {
+    if (!env.GEMINI_API_KEY) throw new Error('AI_PROVIDER=gemini nécessite GEMINI_API_KEY.');
+    return 'gemini';
+  }
+  if (selectedProvider === 'openai-compatible') {
+    if (!env.AI_API_KEY) throw new Error('AI_PROVIDER=openai-compatible nécessite AI_API_KEY.');
+    return 'openai-compatible';
+  }
+  if (selectedProvider) {
+    throw new Error('AI_PROVIDER doit être « gemini » ou « openai-compatible ».');
+  }
   if (env.GEMINI_API_KEY) return 'gemini';
   if (env.AI_API_KEY) return 'openai-compatible';
   return null;
@@ -182,7 +194,8 @@ function createAiService({ env = process.env, fetchImpl = fetch } = {}) {
             ...messages
           ],
           temperature: 0.4,
-          max_tokens: 700
+          max_tokens: 1200,
+          response_format: { type: 'json_object' }
         }),
         signal: AbortSignal.timeout(20000)
       });
@@ -192,6 +205,15 @@ function createAiService({ env = process.env, fetchImpl = fetch } = {}) {
       throw error;
     }
     if (!response.ok) {
+      if (response.status === 429) {
+        throw upstreamError('Le quota du service IA est momentanément atteint. Réessayez plus tard.', 429);
+      }
+      if (response.status === 401 || response.status === 403) {
+        throw upstreamError('Le service IA a refusé la clé API. Vérifiez AI_API_KEY et les autorisations du projet.', 502);
+      }
+      if (response.status === 404) {
+        throw upstreamError('Le modèle ou l’URL du service IA est introuvable. Vérifiez AI_MODEL et AI_API_URL.', 502);
+      }
       throw upstreamError(`Le service du professeur est indisponible (HTTP ${response.status}). Réessayez plus tard.`);
     }
     let payload;
@@ -202,15 +224,23 @@ function createAiService({ env = process.env, fetchImpl = fetch } = {}) {
       error.cause = cause;
       throw error;
     }
-    const reply = payload.choices?.[0]?.message?.content;
-    if (typeof reply !== 'string' || !reply.trim()) {
+    const text = payload.choices?.[0]?.message?.content;
+    if (typeof text !== 'string' || !text.trim()) {
       throw upstreamError('Le service du professeur a renvoyé une réponse vide.');
     }
-    return { reply: reply.trim().slice(0, 12000), hasCorrection: false, correction: { ...EMPTY_CORRECTION } };
+    let result;
+    try {
+      result = JSON.parse(text);
+    } catch (cause) {
+      const error = upstreamError('Le service du professeur a renvoyé un JSON invalide. Réessayez.');
+      error.cause = cause;
+      throw error;
+    }
+    return validateFeedback(result);
   }
 
   async function transcribeAudio(audio, mimeType) {
-    if (provider !== 'gemini') {
+    if (!env.GEMINI_API_KEY) {
       throw upstreamError('La transcription audio nécessite Gemini. Vous pouvez saisir votre réponse au clavier.', 503);
     }
     if (!AUDIO_MIME_TYPES.has(mimeType)) {

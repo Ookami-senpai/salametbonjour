@@ -263,6 +263,69 @@ test('professeur de démonstration et expression écrite restent côté serveur'
       method: 'POST',
       body: { name: 'Samira', email: 'samira@example.fr', password: 'motdepasse123' }
     });
+
+    test('GPT-4o mini est sélectionnable même si Gemini est configuré et renvoie des corrections structurées', async () => {
+      const feedback = {
+        reply: 'Tu as bien exprimé ton idée. Voici la correction.',
+        hasCorrection: true,
+        correction: {
+          original: 'Hier, je allé au marché.',
+          corrected: 'Hier, je suis allé au marché.',
+          errorType: 'Conjugaison / auxiliaire',
+          explanation: 'Le verbe aller se conjugue avec être au passé composé.',
+          advice: 'Mémorise les verbes fréquents qui se conjuguent avec être.',
+          cefrLevel: 'A2',
+          exercise: 'Complète : Hier, nous ___ partis tôt.'
+        }
+      };
+      let requestUrl;
+      let requestOptions;
+      const service = createAiService({
+        env: {
+          AI_PROVIDER: 'openai-compatible',
+          AI_API_KEY: 'test-secret',
+          GEMINI_API_KEY: 'gemini-secret'
+        },
+        fetchImpl: async (url, options) => {
+          requestUrl = url;
+          requestOptions = options;
+          if (url.includes('generativelanguage.googleapis.com')) {
+            return new Response(JSON.stringify({
+              candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Bonjour.' }] } }]
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+          }
+          return new Response(JSON.stringify({
+            choices: [{ message: { content: JSON.stringify(feedback) } }]
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+      });
+
+      assert.equal(service.provider, 'openai-compatible');
+      assert.equal(service.configured, true);
+      assert.deepEqual(await service.generate([
+        { role: 'user', content: 'Hier, je allé au marché.' }
+      ], 'correction', 'A2'), feedback);
+      assert.equal(requestUrl, 'https://api.openai.com/v1/chat/completions');
+      assert.equal(requestUrl.includes('test-secret'), false);
+      assert.equal(requestOptions.headers.Authorization, 'Bearer test-secret');
+      const request = JSON.parse(requestOptions.body);
+      assert.equal(request.model, 'gpt-4o-mini');
+      assert.deepEqual(request.response_format, { type: 'json_object' });
+      assert.match(request.messages[0].content, /chaque champ de correction/);
+      assert.equal(await service.transcribeAudio(Buffer.alloc(512), 'audio/webm'), 'Bonjour.');
+      assert.match(requestUrl, /:generateContent$/);
+    });
+
+    test('la sélection explicite d’un fournisseur IA signale une configuration manquante ou invalide', () => {
+      assert.throws(
+        () => createAiService({ env: { AI_PROVIDER: 'openai-compatible' } }),
+        /nécessite AI_API_KEY/
+      );
+      assert.throws(
+        () => createAiService({ env: { AI_PROVIDER: 'inconnu' } }),
+        /AI_PROVIDER doit être/
+      );
+    });
     const cookie = registration.cookie.split(';')[0];
     const correction = await running.request('/api/teacher', {
       method: 'POST', cookie,
