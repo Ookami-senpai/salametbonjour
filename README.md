@@ -14,6 +14,7 @@ Français+ est une application progressive d’apprentissage du français destin
 - Expression écrite avec un retour de démonstration limité ou une correction par IA si un fournisseur est configuré.
 - Professeur conversationnel avec plusieurs modes. Sans service IA, un secours pédagogique reconnaît quelques erreurs ciblées et annonce clairement ses limites.
 - Historique du professeur supprimable dans les paramètres.
+- Rubrique Informatique MP2I : six synthèses de cours C et dix exercices progressifs par chapitre, avec questions corrigées, propositions de solutions et exécution locale dans le navigateur.
 
 Les contenus s’inspirent du CECRL sans reprendre de sujets officiels. Ils ne constituent pas une certification. La reconnaissance de la prononciation n’est pas évaluée dans cette version.
 
@@ -24,7 +25,9 @@ Les contenus s’inspirent du CECRL sans reprendre de sujets officiels. Ils ne c
 3. Lancez `node server.js`.
 4. Ouvrez <http://localhost:3000>.
 
-Aucune installation supplémentaire n’est requise pour le mode local. Les comptes sont stockés dans `data/app.sqlite`. Pour exécuter les tests : `node --test`.
+Installez les dépendances avec `npm ci` avant le premier démarrage. Les comptes sont stockés dans `data/app.sqlite`. Pour exécuter les tests : `npm test`.
+
+La rubrique MP2I utilise un compilateur C/WebAssembly téléchargé à la demande (environ 95 Mo la première fois). Le code et l’entrée restent dans le navigateur ; ils ne sont ni envoyés au serveur ni enregistrés. La compilation est limitée à 120 secondes et l’exécution à 8 secondes ; l’environnement WASI ne reproduit pas toutes les fonctionnalités d’un ordinateur natif. Les exercices et leur progression ne sont pas sauvegardés et n’alimentent pas les statistiques de français.
 
 Les nouvelles tables du profil et de la mémoire pédagogique sont créées de façon additive au démarrage. Les tables `users`, `sessions` et `progress` existantes ne sont ni supprimées ni réinitialisées.
 

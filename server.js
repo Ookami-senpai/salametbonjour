@@ -18,12 +18,26 @@ const ERROR_TAGS = new Set(['grammar', 'conjugation', 'vocabulary', 'spelling', 
 const publicFiles = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/mp2i.js': ['mp2i.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/service-worker.js': ['service-worker.js', 'text/javascript; charset=utf-8'],
+  '/mp2i-worker.js': ['mp2i-worker.js', 'text/javascript; charset=utf-8'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
   '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png']
 };
+
+const compilerFiles = {
+  '/compiler/index.js': ['browsercc/dist/index.js', 'text/javascript; charset=utf-8'],
+  '/compiler/clang.js': ['browsercc/dist/clang.js', 'text/javascript; charset=utf-8'],
+  '/compiler/lld.js': ['browsercc/dist/lld.js', 'text/javascript; charset=utf-8'],
+  '/compiler/clang.wasm': ['browsercc/dist/clang.wasm', 'application/wasm'],
+  '/compiler/lld.wasm': ['browsercc/dist/lld.wasm', 'application/wasm'],
+  '/compiler/sysroot.tar': ['browsercc/dist/sysroot.tar', 'application/x-tar']
+};
+for (const name of ['index', 'wasi', 'fd', 'fs_mem', 'fs_opfs', 'strace', 'wasi_defs', 'debug']) {
+  compilerFiles[`/wasi/${name}.js`] = [`@bjorn3/browser_wasi_shim/dist/${name}.js`, 'text/javascript; charset=utf-8'];
+}
 
 function publicLesson(lesson) {
   const content = { ...lesson, situation: { ...lesson.situation } };
@@ -192,8 +206,26 @@ function createApp({
       if (req.method === 'GET' && url.pathname === '/health') {
         return json(res, 200, { ok: true });
       }
+      if (req.method === 'GET' && compilerFiles[url.pathname]) {
+        const [file, type] = compilerFiles[url.pathname];
+        const stream = fs.createReadStream(path.join(__dirname, 'node_modules', file));
+        stream.on('open', () => {
+          res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' });
+          stream.pipe(res);
+        });
+        stream.on('error', error => {
+          console.error('Erreur de chargement du compilateur local :', error);
+          if (!res.headersSent) json(res, 500, { error: 'Le compilateur local est indisponible.' });
+          else res.destroy(error);
+        });
+        res.on('close', () => stream.destroy());
+        return;
+      }
       if (req.method === 'GET' && publicFiles[url.pathname]) {
         const [file, type] = publicFiles[url.pathname];
+        if (url.pathname === '/mp2i-worker.js') {
+          res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
+        }
         res.writeHead(200, {
           'Content-Type': type,
           'Cache-Control': 'no-cache',

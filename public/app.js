@@ -18,6 +18,9 @@ const state = {
   teacherMessages: [],
   teacherMode: 'chat',
   voiceControl: null,
+  mp2iLesson: 0,
+  mp2iWorker: null,
+  mp2iTimer: null,
   routeStartedAt: Date.now(),
   placementStartedAt: null,
   placementDismissed: false,
@@ -49,6 +52,7 @@ const navigation = [
   ['path', 'Mon parcours', '↗'],
   ['courses', 'Cours', '▤'],
   ['practice', 'Exercices', '✳'],
+  ['mp2i', 'Informatique MP2I', '⌘'],
   ['teacher', 'Professeur', '◎'],
   ['listening', 'Compréhension orale', '♫'],
   ['writing', 'Expression écrite', '✎'],
@@ -134,6 +138,7 @@ function renderHeader() {
 
 function renderAuth(mode = 'register') {
   stopVoiceCapture();
+  stopMp2iWorker();
   renderHeader();
   app.innerHTML = `
     <section class="auth-layout">
@@ -207,6 +212,7 @@ async function refreshHome() {
 
 function shell(content) {
   stopVoiceCapture();
+  stopMp2iWorker();
   renderHeader();
   app.innerHTML = `
     <div class="workspace">
@@ -241,6 +247,7 @@ function renderRoute() {
     courses: renderCourses,
     course: renderCourse,
     practice: renderPractice,
+    mp2i: renderMp2i,
     teacher: renderTeacher,
     listening: renderListening,
     writing: renderWriting,
@@ -250,6 +257,170 @@ function renderRoute() {
     placement: renderPlacement
   };
   (routes[state.route] || renderDashboard)();
+}
+
+function stopMp2iWorker() {
+  if (state.mp2iWorker) state.mp2iWorker.terminate();
+  state.mp2iWorker = null;
+  clearTimeout(state.mp2iTimer);
+  state.mp2iTimer = null;
+}
+
+function renderMp2i() {
+  const lesson = mp2iLessons[state.mp2iLesson];
+  const curriculum = mp2iCurriculum[state.mp2iLesson];
+  shell(`${pageHeading('PARCOURS INFORMATIQUE', 'Réviser le C en MP2I', 'Comprendre, s’entraîner et expérimenter étape par étape.')}
+    <div class="mp2i-layout">
+      <nav class="panel mp2i-menu" aria-label="Leçons d’informatique">
+        <h2>Parcours débutant</h2>
+        ${mp2iLessons.map((item, index) => `<button type="button" class="mp2i-lesson-button ${index === state.mp2iLesson ? 'active' : ''}" data-lesson="${index}" ${index === state.mp2iLesson ? 'aria-current="true"' : ''}>${escapeHtml(item.title)}</button>`).join('')}
+      </nav>
+      <section class="panel mp2i-content">
+        <h2>${escapeHtml(lesson.title)}</h2>
+        <p>${escapeHtml(lesson.explanation)}</p>
+        <section class="mp2i-synthesis" aria-label="Synthèse du cours">
+          <h3>Synthèse du cours</h3>
+          ${curriculum.synthesis.map(([title, text]) => `<div><h4>${escapeHtml(title)}</h4><p>${escapeHtml(text)}</p></div>`).join('')}
+        </section>
+        <h3>À toi de réfléchir</h3>
+        <form id="mp2i-quiz">
+          <fieldset><legend>${escapeHtml(lesson.question)}</legend>
+            ${lesson.choices.map((choice, index) => `<label class="mp2i-choice"><input type="radio" name="choice" value="${index}" required> ${escapeHtml(choice)}</label>`).join('')}
+          </fieldset>
+          <button class="button button-secondary" type="submit">Vérifier ma réponse</button>
+          <p id="mp2i-feedback" class="feedback" role="status"></p>
+        </form>
+        <h3>Exercice guidé</h3>
+        <p>${escapeHtml(lesson.challenge)}</p>
+        <details class="mp2i-solution"><summary>Voir une proposition de correction</summary><pre>${escapeHtml(lesson.solution)}</pre></details>
+        <section class="mp2i-exercises" aria-label="Exercices progressifs">
+          <h3>10 exercices progressifs</h3>
+          <p>Commence par les questions, puis entraîne-toi à écrire du code. Les corrections sont accessibles à tout moment.</p>
+          ${curriculum.exercises.map((exercise, index) => {
+    const level = index < 3 ? 'Découverte' : index < 6 ? 'Application' : 'Programmation';
+    if (exercise[0] === 'q') {
+      return `<article class="mp2i-exercise">
+        <h4>Exercice ${index + 1} · ${level}</h4>
+        <form data-mp2i-exercise="${index}">
+          <fieldset><legend>${escapeHtml(exercise[1])}</legend>
+            ${exercise[2].map((choice, option) => `<label class="mp2i-choice"><input type="radio" name="choice" value="${option}" required> ${escapeHtml(choice)}</label>`).join('')}
+          </fieldset>
+          <button class="button button-secondary" type="submit">Vérifier</button>
+          <p class="feedback" role="status"></p>
+        </form></article>`;
+    }
+    return `<article class="mp2i-exercise"><h4>Exercice ${index + 1} · ${level} — ${escapeHtml(exercise[1])}</h4>
+      <p>${escapeHtml(exercise[2])}</p>
+      <button type="button" class="button button-secondary" data-mp2i-code-exercise="${index}">Préparer dans l’éditeur</button>
+      <details class="mp2i-solution"><summary>Voir une proposition de correction</summary><pre>${escapeHtml(exercise[3])}</pre></details>
+    </article>`;
+  }).join('')}
+        </section>
+        <h3>Éditeur C</h3>
+        <p id="mp2i-selected-exercise" role="status">Exemple du cours</p>
+        <p class="muted">Modifie le code puis exécute-le. Le code et les réponses ne sont pas sauvegardés.</p>
+        <label for="mp2i-code">Code C</label>
+        <textarea id="mp2i-code" class="mp2i-code" rows="14" maxlength="20000" spellcheck="false">${escapeHtml(lesson.code)}</textarea>
+        <label for="mp2i-input">Entrée standard facultative (pour scanf, par exemple)</label>
+        <textarea id="mp2i-input" rows="2" maxlength="4000" spellcheck="false"></textarea>
+        <p class="muted">Compilation et exécution sur cet appareil, sans envoyer ton code au serveur. Premier chargement : environ 95 Mo ; compatible avec les navigateurs récents. L’exécution est arrêtée après 8 secondes.</p>
+        <div class="mp2i-actions"><button type="button" class="button button-primary" id="mp2i-run">Compiler et exécuter</button>
+          <button type="button" class="button" id="mp2i-cancel" disabled>Arrêter</button>
+          <button type="button" class="button" id="mp2i-reset">Réinitialiser le code</button></div>
+        <p class="voice-status" id="mp2i-status" role="status"></p>
+        <label for="mp2i-output">Résultat et erreurs</label>
+        <pre id="mp2i-output" class="mp2i-output" tabindex="0"></pre>
+      </section>
+    </div>`);
+
+  document.querySelectorAll('[data-lesson]').forEach(button => button.addEventListener('click', () => {
+    state.mp2iLesson = Number(button.dataset.lesson);
+    renderMp2i();
+  }));
+  document.querySelector('#mp2i-quiz').addEventListener('submit', event => {
+    event.preventDefault();
+    const choice = Number(new FormData(event.currentTarget).get('choice'));
+    const feedback = document.querySelector('#mp2i-feedback');
+    feedback.textContent = `${choice === lesson.answer ? 'Bonne réponse !' : 'Pas encore.'} ${lesson.feedback}`;
+    feedback.className = `feedback ${choice === lesson.answer ? 'feedback-success' : 'feedback-info'}`;
+  });
+  const code = document.querySelector('#mp2i-code');
+  const input = document.querySelector('#mp2i-input');
+  const run = document.querySelector('#mp2i-run');
+  const cancel = document.querySelector('#mp2i-cancel');
+  const status = document.querySelector('#mp2i-status');
+  const output = document.querySelector('#mp2i-output');
+  let editorTemplate = lesson.code;
+  document.querySelectorAll('[data-mp2i-exercise]').forEach(form => form.addEventListener('submit', event => {
+    event.preventDefault();
+    const exercise = curriculum.exercises[Number(form.dataset.mp2iExercise)];
+    const correct = Number(new FormData(form).get('choice')) === exercise[3];
+    const feedback = form.querySelector('.feedback');
+    feedback.textContent = `${correct ? 'Bonne réponse !' : 'Pas encore.'} ${exercise[4]}`;
+    feedback.className = `feedback ${correct ? 'feedback-success' : 'feedback-info'}`;
+  }));
+  document.querySelectorAll('[data-mp2i-code-exercise]').forEach(button => button.addEventListener('click', () => {
+    const index = Number(button.dataset.mp2iCodeExercise);
+    const exercise = curriculum.exercises[index];
+    if (state.mp2iWorker) {
+      status.textContent = 'Arrête l’exécution en cours avant de changer d’exercice.';
+      return;
+    }
+    if (code.value !== editorTemplate && !window.confirm('Remplacer le code actuel par un nouveau programme ?')) return;
+    editorTemplate = '#include <stdio.h>\n\nint main(void) {\n    \n    return 0;\n}';
+    code.value = editorTemplate;
+    input.value = exercise[4] || '';
+    output.textContent = '';
+    status.textContent = '';
+    document.querySelector('#mp2i-selected-exercise').textContent = `Exercice ${index + 1} — ${exercise[1]} : ${exercise[2]}`;
+    code.focus();
+    code.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }));
+  const finish = message => {
+    stopMp2iWorker();
+    run.disabled = false;
+    cancel.disabled = true;
+    status.textContent = message;
+  };
+  document.querySelector('#mp2i-reset').addEventListener('click', () => {
+    code.value = editorTemplate;
+    output.textContent = '';
+  });
+  cancel.addEventListener('click', () => finish('Exécution arrêtée.'));
+  run.addEventListener('click', () => {
+    if (!code.value.trim()) {
+      status.textContent = 'Saisis un programme C avant de le lancer.';
+      return;
+    }
+    if (!window.Worker || !window.WebAssembly) {
+      status.textContent = 'Ce navigateur ne prend pas en charge l’exécution locale.';
+      return;
+    }
+    output.textContent = '';
+    run.disabled = true;
+    cancel.disabled = false;
+    status.textContent = 'Chargement du compilateur et compilation…';
+    try {
+      const worker = new Worker('/mp2i-worker.js', { type: 'module' });
+      state.mp2iWorker = worker;
+      state.mp2iTimer = setTimeout(() => finish('Compilation interrompue : délai de 120 secondes dépassé.'), 120000);
+      worker.onmessage = event => {
+        const result = event.data;
+        if (result.stage === 'run') {
+          clearTimeout(state.mp2iTimer);
+          state.mp2iTimer = setTimeout(() => finish('Programme arrêté : limite de 8 secondes dépassée.'), 8000);
+          status.textContent = 'Exécution en cours…';
+        } else if (result.stage === 'done') {
+          output.textContent = [result.diagnostics, result.output].filter(Boolean).join('\n');
+          finish(result.ok ? 'Exécution terminée.' : 'Compilation ou exécution échouée.');
+        }
+      };
+      worker.onerror = () => finish('Impossible de charger ou d’exécuter le compilateur. Vérifie la connexion et réessaie.');
+      worker.postMessage({ source: code.value, stdin: input.value });
+    } catch (error) {
+      finish(`Impossible de démarrer le compilateur : ${error.message}`);
+    }
+  });
 }
 
 function pageHeading(kicker, title, description) {

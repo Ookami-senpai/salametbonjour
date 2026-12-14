@@ -1,0 +1,69 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { createApp } = require('../server');
+
+test('les leçons MP2I ont des questions et des corrections complètes', () => {
+  const content = fs.readFileSync(path.join(__dirname, '..', 'public', 'mp2i.js'), 'utf8');
+  const lessons = vm.runInNewContext(`${content}\nmp2iLessons`);
+  assert.equal(lessons.length, 6);
+  for (const lesson of lessons) {
+    assert.ok(lesson.title && lesson.explanation && lesson.code && lesson.question && lesson.feedback && lesson.challenge && lesson.solution);
+    assert.equal(lesson.choices.length, 3);
+    assert.ok(Number.isInteger(lesson.answer) && lesson.answer >= 0 && lesson.answer < lesson.choices.length);
+  }
+});
+
+test('chaque chapitre comprend une synthèse et dix exercices progressifs corrigés', () => {
+  const content = fs.readFileSync(path.join(__dirname, '..', 'public', 'mp2i.js'), 'utf8');
+  const { lessons, curriculum } = vm.runInNewContext(`${content}\n({ lessons: mp2iLessons, curriculum: mp2iCurriculum })`);
+  assert.equal(curriculum.length, lessons.length);
+  for (const chapter of curriculum) {
+    assert.ok(chapter.synthesis.length >= 4);
+    for (const [title, text] of chapter.synthesis) assert.ok(title && text);
+    assert.equal(chapter.exercises.length, 10);
+    assert.equal(chapter.exercises.filter(exercise => exercise[0] === 'q').length, 6);
+    assert.equal(chapter.exercises.filter(exercise => exercise[0] === 'code').length, 4);
+    for (const exercise of chapter.exercises) {
+      if (exercise[0] === 'q') {
+        assert.ok(exercise[1] && exercise[4]);
+        assert.equal(exercise[2].length, 3);
+        assert.ok(Number.isInteger(exercise[3]) && exercise[3] >= 0 && exercise[3] < exercise[2].length);
+      } else {
+        assert.equal(exercise[0], 'code');
+        assert.ok(exercise[1] && exercise[2] && exercise[3].includes('int main(void)'));
+      }
+    }
+  }
+});
+
+test('le compilateur et ses composants sont servis avec les types et la politique attendus', async () => {
+  const app = createApp({ databasePath: ':memory:' });
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  try {
+    const worker = await fetch(`${base}/mp2i-worker.js`);
+    assert.equal(worker.status, 200);
+    assert.match(worker.headers.get('content-security-policy'), /wasm-unsafe-eval/);
+    assert.match(await worker.text(), /compileC/);
+    for (const url of ['/mp2i.js', '/compiler/index.js', '/compiler/clang.js', '/compiler/lld.js', '/wasi/index.js', '/wasi/wasi.js']) {
+      const response = await fetch(base + url);
+      assert.equal(response.status, 200, url);
+      assert.match(response.headers.get('content-type'), /javascript/, url);
+      await response.text();
+    }
+    const wasm = await fetch(`${base}/compiler/clang.wasm`);
+    assert.equal(wasm.status, 200);
+    assert.equal(wasm.headers.get('content-type'), 'application/wasm');
+    await wasm.body.cancel();
+    const unknown = await fetch(`${base}/compiler/package.json`);
+    assert.notEqual(unknown.status, 200);
+  } finally {
+    await new Promise((resolve, reject) => app.server.close(error => error ? reject(error) : resolve()));
+    await app.close();
+  }
+});

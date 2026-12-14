@@ -224,6 +224,30 @@ input:focus, textarea:focus, select:focus { border-color: var(--sky); }
 .voice-consent { display: flex; align-items: flex-start; gap: 9px; color: var(--muted); font-size: 10px; font-weight: 500; line-height: 1.55; }
 .voice-consent input { flex: 0 0 17px; width: 17px; height: 17px; margin: 0; accent-color: var(--rose); }
 .voice-controls > .button { margin-top: 10px; }
+.mp2i-layout { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.mp2i-menu, .mp2i-content { padding: 22px; }
+.mp2i-menu h2, .mp2i-content h2 { font-size: 19px; }
+.mp2i-content h3 { margin: 24px 0 10px; font-size: 15px; }
+.mp2i-content h4 { margin: 12px 0 4px; font-size: 13px; }
+.mp2i-content p, .mp2i-content legend { font-size: 13px; line-height: 1.7; }
+.mp2i-synthesis { padding: 1px 16px 10px; background: var(--sky-soft); border-radius: 12px; }
+.mp2i-synthesis p { margin-bottom: 10px; }
+.mp2i-exercise { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.mp2i-exercise h4 { color: var(--rose-dark); }
+.mp2i-lesson-button { display: block; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); text-align: left; font-size: 12px; }
+.mp2i-lesson-button:hover, .mp2i-lesson-button.active { background: var(--rose-soft); color: var(--rose-dark); }
+.mp2i-lesson-button.active { font-weight: 700; }
+.mp2i-content fieldset { margin: 0 0 12px; padding: 0; border: 0; }
+.mp2i-choice { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-weight: 400; }
+.mp2i-choice input { width: auto; }
+.mp2i-code, .mp2i-output { font: 13px/1.6 ui-monospace, Consolas, monospace; }
+.mp2i-code { tab-size: 4; }
+.mp2i-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mp2i-output { min-height: 75px; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: #f4f6fa; border-radius: 9px; }
+.mp2i-solution { margin: 12px 0; font-size: 13px; }
+.mp2i-solution summary { color: var(--rose-dark); cursor: pointer; }
+.mp2i-solution pre { overflow: auto; padding: 12px; background: #f4f6fa; border-radius: 9px; font: 13px/1.6 ui-monospace, Consolas, monospace; }
+@media (max-width: 720px) { .mp2i-layout { grid-template-columns: 1fr; } }
 .voice-status { min-height: 18px; margin: 8px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .audio-player { padding: 14px; display: flex; align-items: center; gap: 12px; background: linear-gradient(110deg, #fcf1f6, #eff7fa); border-radius: 12px; }
 .audio-wave { color: var(--rose); font-size: 25px; }
