@@ -14,7 +14,7 @@ Français+ est une application progressive d’apprentissage du français destin
 - Expression écrite avec un retour de démonstration limité ou une correction par IA si un fournisseur est configuré.
 - Professeur conversationnel avec plusieurs modes. Sans service IA, un secours pédagogique reconnaît quelques erreurs ciblées et annonce clairement ses limites.
 - Historique du professeur supprimable dans les paramètres.
-- Rubrique Informatique MP2I : deux parcours C et OCaml, chacun avec six chapitres, des synthèses et dix exercices progressifs corrigés par chapitre, et exécution locale dans le navigateur.
+- Rubrique Informatique MP2I : deux parcours C et OCaml, chacun avec six chapitres, des synthèses, dix exercices progressifs corrigés par chapitre et un défi avancé de dix questions corrigées, avec exécution locale dans le navigateur.
 
 Les contenus s’inspirent du CECRL sans reprendre de sujets officiels. Ils ne constituent pas une certification. La reconnaissance de la prononciation n’est pas évaluée dans cette version.
 

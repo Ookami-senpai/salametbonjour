@@ -69,6 +69,21 @@ test('le parcours OCaml comprend six chapitres et soixante exercices corrigés',
   }
 });
 
+test('chaque langage propose dix questions avancées avec une correction exploitable', () => {
+  for (const [file, variable] of [['mp2i.js', 'mp2iAdvancedQuiz'], ['mp2i-ocaml.js', 'mp2iOcamlAdvancedQuiz']]) {
+    const content = fs.readFileSync(path.join(__dirname, '..', 'public', file), 'utf8');
+    const questions = vm.runInNewContext(`${content}\n${variable}`);
+    assert.equal(questions.length, 10, file);
+    for (const question of questions) {
+      assert.ok(question.topic && question.question && question.code && question.explanation, file);
+      assert.equal(question.choices.length, 3, file);
+      assert.equal(new Set(question.choices).size, 3, file);
+      assert.ok(question.choices.every(choice => typeof choice === 'string' && choice.trim()), file);
+      assert.ok(Number.isInteger(question.answer) && question.answer >= 0 && question.answer < question.choices.length, file);
+    }
+  }
+});
+
 test('les ressources OCaml sont isolées et seules les ressources autorisées sont servies', async () => {
   const app = createApp({ databasePath: ':memory:' });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));

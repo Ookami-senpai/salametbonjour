@@ -1,5 +1,78 @@
 'use strict';
 
+const mp2iOcamlAdvancedQuiz = [
+  {
+    topic: 'Portée lexicale',
+    question: 'Que produit ce programme OCaml ?',
+    code: 'let x = 2\nlet f y = x + y\nlet x = 10\nlet () = Printf.printf "%d\\n" (f 3)',
+    choices: ['13', '5', 'Une erreur de type'], answer: 1,
+    explanation: 'f capture la première liaison de x, qui vaut 2. La seconde liaison masque le nom ensuite, sans modifier la fermeture.'
+  },
+  {
+    topic: 'Inférence de types',
+    question: 'Quel est le type le plus général de cette fonction ?',
+    code: 'let appliquer f x = f (f x)',
+    choices: ["('a -> 'b) -> 'a -> 'b", "'a -> 'a", "('a -> 'a) -> 'a -> 'a"], answer: 2,
+    explanation: 'Le résultat de f x est redonné à f : entrée et sortie de f doivent avoir le même type.'
+  },
+  {
+    topic: 'Application partielle',
+    question: 'Que produit ce programme ?',
+    code: 'let soustraire a b = a - b\nlet retirer_de_10 = soustraire 10\nlet () = Printf.printf "%d\\n" (retirer_de_10 3)',
+    choices: ['7', '-7', '13'], answer: 0,
+    explanation: 'soustraire 10 fixe le premier argument : retirer_de_10 3 calcule 10 - 3.'
+  },
+  {
+    topic: 'Récursion et pile',
+    question: 'Quelle valeur est affichée ?',
+    code: 'let rec f n =\n  if n = 0 then 1 else n * f (n - 1) + 1\nlet () = Printf.printf "%d\\n" (f 3)',
+    choices: ['10', '13', '16'], answer: 2,
+    explanation: 'f 0 = 1, f 1 = 2, f 2 = 5, puis f 3 = 16. Chaque appel attend le résultat suivant avant de terminer son calcul.'
+  },
+  {
+    topic: 'Filtrage de listes',
+    question: 'Que produit ce programme ?',
+    code: 'let rec f l = match l with\n  | [] -> 0\n  | [_] -> 1\n  | _ :: _ :: suite -> 1 + f suite\nlet () = Printf.printf "%d\\n" (f [1; 2; 3; 4; 5])',
+    choices: ['3', '2', '5'], answer: 0,
+    explanation: 'Chaque appel non terminal retire deux éléments. Il reste successivement 5, 3 puis 1 élément : le résultat est 1 + 1 + 1.'
+  },
+  {
+    topic: 'Listes et types',
+    question: 'Que se passe-t-il lors du typage de cette expression ?',
+    code: '[1; 2] :: [3; 4]',
+    choices: ['Elle vaut [1; 2; 3; 4]', 'Elle est refusée car les types ne correspondent pas', 'Elle vaut [[1; 2]; [3; 4]]'], answer: 1,
+    explanation: ':: attend une tête de type α et une queue de type α list. Ici la tête est int list mais les éléments de la queue sont int. Pour concaténer, utilise @.'
+  },
+  {
+    topic: 'Références et alias',
+    question: 'Quelle valeur est affichée ?',
+    code: 'let a = ref 2\nlet b = a\nlet () = b := !b + 3; Printf.printf "%d\\n" !a',
+    choices: ['2', '3', '5'], answer: 2,
+    explanation: 'a et b désignent la même référence : modifier son contenu via b le rend visible via a.'
+  },
+  {
+    topic: 'List.fold_left',
+    question: 'Que produit cette expression ?',
+    code: 'let resultat = List.fold_left (fun acc x -> acc - x) 10 [1; 2; 3]\nlet () = Printf.printf "%d\\n" resultat',
+    choices: ['4', '8', '-4'], answer: 0,
+    explanation: 'fold_left accumule de gauche à droite : ((10 - 1) - 2) - 3 = 4.'
+  },
+  {
+    topic: 'Cas limites et exceptions',
+    question: 'Quelle affirmation est correcte pour cet appel ?',
+    code: 'let premier = function x :: _ -> x\nlet () = Printf.printf "%d\\n" (premier [])',
+    choices: ['Il affiche 0', 'Le filtrage non exhaustif provoque une exception à l’exécution', 'Le compilateur complète automatiquement le cas []'], answer: 1,
+    explanation: 'Le motif ne couvre pas [] : le compilateur peut émettre un avertissement et l’appel lève Match_failure à l’exécution.'
+  },
+  {
+    topic: 'Récursion terminale',
+    question: 'Quel appel est en position terminale dans cette fonction ?',
+    code: 'let somme n =\n  let rec boucle i acc =\n    if i = 0 then acc else boucle (i - 1) (acc + i)\n  in boucle n 0',
+    choices: ['acc + i', 'i - 1', 'boucle (i - 1) (acc + i)'], answer: 2,
+    explanation: 'Après le retour de cet appel récursif, il ne reste aucun calcul à effectuer dans la branche ; les arguments sont évalués avant l’appel.'
+  }
+];
+
 const mp2iOcamlLessons = [
   {
     title: '1. Premières expressions',

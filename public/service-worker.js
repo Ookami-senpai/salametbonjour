@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'francais-plus-shell-v10';
+const CACHE_NAME = 'francais-plus-shell-v11';
 const SHELL_FILES = [
   '/',
   '/app.js',

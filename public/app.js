@@ -19,6 +19,7 @@ const state = {
   teacherMode: 'chat',
   voiceControl: null,
   mp2iLanguage: null,
+  mp2iAdvanced: false,
   mp2iLesson: 0,
   mp2iWorker: null,
   mp2iTimer: null,
@@ -278,6 +279,7 @@ function renderMp2i() {
     document.querySelectorAll('[data-mp2i-language]').forEach(button => button.addEventListener('click', () => {
       state.mp2iLanguage = button.dataset.mp2iLanguage;
       state.mp2iLesson = 0;
+      state.mp2iAdvanced = false;
       renderMp2i();
     }));
     return;
@@ -285,6 +287,10 @@ function renderMp2i() {
   const language = isOcaml ? 'OCaml' : 'C';
   const lessons = isOcaml ? mp2iOcamlLessons : mp2iLessons;
   const chapters = isOcaml ? mp2iOcamlCurriculum : mp2iCurriculum;
+  if (state.mp2iAdvanced) {
+    renderMp2iAdvanced(language, isOcaml ? mp2iOcamlAdvancedQuiz : mp2iAdvancedQuiz);
+    return;
+  }
   const lesson = lessons[state.mp2iLesson];
   const curriculum = chapters[state.mp2iLesson];
   shell(`${pageHeading('PARCOURS INFORMATIQUE', `Réviser ${language} en MP2I`, 'Comprendre, s’entraîner et expérimenter étape par étape.')}
@@ -293,6 +299,7 @@ function renderMp2i() {
       <nav class="panel mp2i-menu" aria-label="Leçons d’informatique">
         <h2>Parcours débutant</h2>
         ${lessons.map((item, index) => `<button type="button" class="mp2i-lesson-button ${index === state.mp2iLesson ? 'active' : ''}" data-lesson="${index}" ${index === state.mp2iLesson ? 'aria-current="true"' : ''}>${escapeHtml(item.title)}</button>`).join('')}
+        <button type="button" class="mp2i-lesson-button mp2i-advanced-link" id="mp2i-advanced">Défi avancé · 10 questions</button>
       </nav>
       <section class="panel mp2i-content">
         <h2>${escapeHtml(lesson.title)}</h2>
@@ -355,6 +362,11 @@ function renderMp2i() {
   document.querySelector('#mp2i-back').addEventListener('click', () => {
     if (code.value !== editorTemplate && !window.confirm('Quitter ce langage ? Le code non sauvegardé sera perdu.')) return;
     state.mp2iLanguage = null;
+    renderMp2i();
+  });
+  document.querySelector('#mp2i-advanced').addEventListener('click', () => {
+    if (code.value !== editorTemplate && !window.confirm('Ouvrir le défi ? Le code non sauvegardé sera perdu.')) return;
+    state.mp2iAdvanced = true;
     renderMp2i();
   });
   document.querySelectorAll('[data-lesson]').forEach(button => button.addEventListener('click', () => {
@@ -458,6 +470,65 @@ function renderMp2i() {
     } catch (error) {
       finish(`Impossible de démarrer le compilateur : ${error.message}`);
     }
+  });
+}
+
+function renderMp2iAdvanced(language, questions) {
+  shell(`${pageHeading('DÉFI INFORMATIQUE MP2I', `Défi avancé ${language}`, 'Dix questions pour analyser des programmes, les types et les cas limites.')}
+    <button type="button" class="button button-secondary mp2i-back" id="mp2i-advanced-back">← Retour aux chapitres ${language}</button>
+    <section class="panel mp2i-content">
+      <h2>10 questions de niveau avancé</h2>
+      <p>Choisis une réponse par question puis découvre ton score et les explications. Les réponses ne sont pas sauvegardées.</p>
+      <form id="mp2i-advanced-quiz">
+        ${questions.map((question, index) => `<article class="mp2i-exercise">
+          <h3>Question ${index + 1} · ${escapeHtml(question.topic)}</h3>
+          <fieldset>
+            <legend>${escapeHtml(question.question)}</legend>
+            ${question.code ? `<pre class="mp2i-quiz-code"><code>${escapeHtml(question.code)}</code></pre>` : ''}
+            ${question.choices.map((choice, option) => `<label class="mp2i-choice"><input type="radio" name="question-${index}" value="${option}" required> ${escapeHtml(choice)}</label>`).join('')}
+          </fieldset>
+          <div class="feedback" data-advanced-feedback="${index}" hidden></div>
+        </article>`).join('')}
+        <div class="mp2i-actions">
+          <button type="submit" class="button button-primary">Corriger le défi</button>
+          <button type="reset" class="button button-secondary">Recommencer</button>
+        </div>
+        <p id="mp2i-advanced-score" class="feedback" role="status" aria-live="polite"></p>
+      </form>
+    </section>`);
+  document.querySelector('#mp2i-advanced-back').addEventListener('click', () => {
+    state.mp2iAdvanced = false;
+    renderMp2i();
+  });
+  const form = document.querySelector('#mp2i-advanced-quiz');
+  const score = document.querySelector('#mp2i-advanced-score');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const answers = new FormData(form);
+    let correctCount = 0;
+    questions.forEach((question, index) => {
+      const correct = answers.get(`question-${index}`) === String(question.answer);
+      if (correct) correctCount += 1;
+      const feedback = form.querySelector(`[data-advanced-feedback="${index}"]`);
+      feedback.className = `feedback ${correct ? 'feedback-success' : 'feedback-info'}`;
+      feedback.textContent = `${correct ? 'Bonne réponse !' : 'À revoir.'} Réponse : ${question.choices[question.answer]}. ${question.explanation}`;
+      feedback.hidden = false;
+    });
+    score.textContent = `Score : ${correctCount} / ${questions.length}.`;
+  });
+  form.addEventListener('reset', () => {
+    score.textContent = '';
+    form.querySelectorAll('[data-advanced-feedback]').forEach(feedback => {
+      feedback.hidden = true;
+      feedback.textContent = '';
+    });
+  });
+  form.addEventListener('change', event => {
+    if (!event.target.matches('input[type="radio"]')) return;
+    score.textContent = '';
+    const feedback = event.target.closest('article').querySelector('[data-advanced-feedback]');
+    feedback.hidden = true;
+    feedback.textContent = '';
   });
 }
 

@@ -1,5 +1,78 @@
 'use strict';
 
+const mp2iAdvancedQuiz = [
+  {
+    topic: 'Divisions et conversions',
+    question: 'Que produit ce programme C17 ?',
+    code: '#include <stdio.h>\nint main(void) {\n    int a = -7, b = 3;\n    printf("%d %d %.1f\\n", a / b, a % b, (double)a / b);\n    return 0;\n}',
+    choices: ['-2 -1 -2.3', '-3 2 -2.3', '-2 1 -2.0'], answer: 0,
+    explanation: 'La division entière tronque vers zéro : -7 / 3 vaut -2. Le reste vaut -1 car -7 = (-2 × 3) + (-1). La division flottante est arrondie à un chiffre après la virgule.'
+  },
+  {
+    topic: 'Conditions et court-circuit',
+    question: 'Que produit ce programme ?',
+    code: '#include <stdio.h>\nint main(void) {\n    int x = 0;\n    if (x != 0 && 10 / x > 2) x = 7;\n    printf("%d\\n", x);\n    return 0;\n}',
+    choices: ['Une division par zéro est forcément exécutée', '0', '7'], answer: 1,
+    explanation: 'Le premier opérande de && est faux : le second n’est pas évalué, donc il n’y a pas de division par zéro et x reste 0.'
+  },
+  {
+    topic: 'Boucles imbriquées',
+    question: 'Quelle valeur est affichée ?',
+    code: '#include <stdio.h>\nint main(void) {\n    int total = 0;\n    for (int i = 1; i <= 4; i++)\n        for (int j = 0; j < i; j++) total += j;\n    printf("%d\\n", total);\n    return 0;\n}',
+    choices: ['6', '15', '10'], answer: 2,
+    explanation: 'Les sommes internes valent successivement 0, 1, 3 et 6 : leur total est 10.'
+  },
+  {
+    topic: 'Portée et masquage',
+    question: 'Que produit ce programme ?',
+    code: '#include <stdio.h>\nint main(void) {\n    int x = 4;\n    { int x = 9; x += 2; printf("%d ", x); }\n    printf("%d\\n", x);\n    return 0;\n}',
+    choices: ['11 4', '11 11', '4 11'], answer: 0,
+    explanation: 'Le x du bloc masque celui de main : il devient 11. Le x extérieur conserve la valeur 4.'
+  },
+  {
+    topic: 'Passage par valeur',
+    question: 'Que produit ce programme ?',
+    code: '#include <stdio.h>\nvoid modifier(int *p) {\n    int autre = 8;\n    p = &autre;\n    *p = 12;\n}\nint main(void) {\n    int n = 3;\n    modifier(&n);\n    printf("%d\\n", n);\n    return 0;\n}',
+    choices: ['8', '3', '12'], answer: 1,
+    explanation: 'Le paramètre p est une copie de l’adresse. Le réorienter ne modifie pas n ; *p = 12 modifie seulement autre pendant l’appel.'
+  },
+  {
+    topic: 'Pointeurs et précédence',
+    question: 'Que produit ce programme ?',
+    code: '#include <stdio.h>\nint main(void) {\n    int t[] = {2, 4, 6};\n    int *p = t;\n    int a = *p++;\n    int b = ++*p;\n    printf("%d %d %d\\n", a, b, t[1]);\n    return 0;\n}',
+    choices: ['3 4 4', '2 5 4', '2 5 5'], answer: 2,
+    explanation: '*p++ lit t[0] puis avance p ; ++*p incrémente ensuite l’entier t[1] et vaut 5. Les deux opérations sont dans des instructions distinctes.'
+  },
+  {
+    topic: 'Tableaux et fonctions',
+    question: 'Dans une fonction déclarée void f(int t[10]), que désigne sizeof t ?',
+    code: 'void f(int t[10]) {\n    /* Que mesure sizeof t ici ? */\n}',
+    choices: ['La taille du pointeur int *', 'Toujours la taille de 10 int', 'Le nombre d’éléments transmis'], answer: 0,
+    explanation: 'Dans un paramètre de fonction, int t[10] est ajusté en int *t : sizeof t mesure la taille du pointeur, pas celle du tableau d’origine.'
+  },
+  {
+    topic: 'Durée de vie',
+    question: 'Quelle affirmation est correcte en C17 ?',
+    code: 'int *adresse(void) {\n    int local = 42;\n    return &local;\n}',
+    choices: ['Le pointeur reste utilisable car local vaut 42', 'Utiliser le pointeur pour accéder à local après le retour entraîne un comportement indéfini', 'local devient automatiquement une variable globale'], answer: 1,
+    explanation: 'La durée de vie de local se termine au retour de la fonction ; la mémoire ne peut plus être accédée par ce pointeur.'
+  },
+  {
+    topic: 'Récursion et pile',
+    question: 'Que produit ce programme ?',
+    code: '#include <stdio.h>\nint f(int n) {\n    if (n == 0) return 1;\n    return n + f(n - 1);\n}\nint main(void) {\n    printf("%d\\n", f(3));\n    return 0;\n}',
+    choices: ['6', '7', '3'], answer: 1,
+    explanation: 'Les appels attendent leur résultat : f(3) = 3 + 2 + 1 + f(0) = 7.'
+  },
+  {
+    topic: 'Évaluation non définie',
+    question: 'Quelle conclusion la norme C17 permet-elle pour cette instruction ?',
+    code: 'int i = 1;\ni = i++ + 1;',
+    choices: ['i vaut forcément 2', 'i vaut forcément 3', 'Le comportement est indéfini'], answer: 2,
+    explanation: 'La modification par i++ et celle de l’affectation ne sont pas séquencées l’une par rapport à l’autre : le comportement est indéfini. Il faut séparer les opérations.'
+  }
+];
+
 const mp2iLessons = [
   {
     title: '1. Lire un programme C',

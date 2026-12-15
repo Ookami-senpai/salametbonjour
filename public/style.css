@@ -231,6 +231,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--sky); }
 .mp2i-language-card strong { font-size: 19px; margin-bottom: 10px; }
 .mp2i-language-card span { font-size: 13px; line-height: 1.6; color: var(--muted); }
 .mp2i-back { margin-bottom: 18px; }
+.mp2i-advanced-link { margin-top: 12px; font-weight: 700; border: 1px solid var(--line); }
+.mp2i-quiz-code { overflow: auto; padding: 12px; background: #f4f6fa; border-radius: 9px; font: 13px/1.6 ui-monospace, Consolas, monospace; }
 .mp2i-layout { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 18px; align-items: start; }
 .mp2i-menu, .mp2i-content { padding: 22px; }
 .mp2i-menu h2, .mp2i-content h2 { font-size: 19px; }
