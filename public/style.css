@@ -224,6 +224,13 @@ input:focus, textarea:focus, select:focus { border-color: var(--sky); }
 .voice-consent { display: flex; align-items: flex-start; gap: 9px; color: var(--muted); font-size: 10px; font-weight: 500; line-height: 1.55; }
 .voice-consent input { flex: 0 0 17px; width: 17px; height: 17px; margin: 0; accent-color: var(--rose); }
 .voice-controls > .button { margin-top: 10px; }
+.mp2i-language-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+.mp2i-language-card { padding: 24px; text-align: left; cursor: pointer; color: var(--ink); }
+.mp2i-language-card:hover, .mp2i-language-card:focus-visible { border-color: var(--rose); }
+.mp2i-language-card strong, .mp2i-language-card span { display: block; }
+.mp2i-language-card strong { font-size: 19px; margin-bottom: 10px; }
+.mp2i-language-card span { font-size: 13px; line-height: 1.6; color: var(--muted); }
+.mp2i-back { margin-bottom: 18px; }
 .mp2i-layout { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 18px; align-items: start; }
 .mp2i-menu, .mp2i-content { padding: 22px; }
 .mp2i-menu h2, .mp2i-content h2 { font-size: 19px; }

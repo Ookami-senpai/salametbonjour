@@ -18,6 +18,7 @@ const state = {
   teacherMessages: [],
   teacherMode: 'chat',
   voiceControl: null,
+  mp2iLanguage: null,
   mp2iLesson: 0,
   mp2iWorker: null,
   mp2iTimer: null,
@@ -267,13 +268,31 @@ function stopMp2iWorker() {
 }
 
 function renderMp2i() {
-  const lesson = mp2iLessons[state.mp2iLesson];
-  const curriculum = mp2iCurriculum[state.mp2iLesson];
-  shell(`${pageHeading('PARCOURS INFORMATIQUE', 'Réviser le C en MP2I', 'Comprendre, s’entraîner et expérimenter étape par étape.')}
+  const isOcaml = state.mp2iLanguage === 'ocaml';
+  if (!state.mp2iLanguage) {
+    shell(`${pageHeading('PARCOURS INFORMATIQUE', 'Informatique MP2I', 'Choisis un langage pour réviser et t’entraîner à ton rythme.')}
+      <div class="mp2i-language-grid">
+        <button type="button" class="panel mp2i-language-card" data-mp2i-language="c"><strong>Langage C</strong><span>Types, conditions, boucles, fonctions et pointeurs</span></button>
+        <button type="button" class="panel mp2i-language-card" data-mp2i-language="ocaml"><strong>Langage OCaml</strong><span>Types, fonctions, récursivité, listes et filtrage</span></button>
+      </div>`);
+    document.querySelectorAll('[data-mp2i-language]').forEach(button => button.addEventListener('click', () => {
+      state.mp2iLanguage = button.dataset.mp2iLanguage;
+      state.mp2iLesson = 0;
+      renderMp2i();
+    }));
+    return;
+  }
+  const language = isOcaml ? 'OCaml' : 'C';
+  const lessons = isOcaml ? mp2iOcamlLessons : mp2iLessons;
+  const chapters = isOcaml ? mp2iOcamlCurriculum : mp2iCurriculum;
+  const lesson = lessons[state.mp2iLesson];
+  const curriculum = chapters[state.mp2iLesson];
+  shell(`${pageHeading('PARCOURS INFORMATIQUE', `Réviser ${language} en MP2I`, 'Comprendre, s’entraîner et expérimenter étape par étape.')}
+    <button type="button" class="button button-secondary mp2i-back" id="mp2i-back">← Choisir un langage</button>
     <div class="mp2i-layout">
       <nav class="panel mp2i-menu" aria-label="Leçons d’informatique">
         <h2>Parcours débutant</h2>
-        ${mp2iLessons.map((item, index) => `<button type="button" class="mp2i-lesson-button ${index === state.mp2iLesson ? 'active' : ''}" data-lesson="${index}" ${index === state.mp2iLesson ? 'aria-current="true"' : ''}>${escapeHtml(item.title)}</button>`).join('')}
+        ${lessons.map((item, index) => `<button type="button" class="mp2i-lesson-button ${index === state.mp2iLesson ? 'active' : ''}" data-lesson="${index}" ${index === state.mp2iLesson ? 'aria-current="true"' : ''}>${escapeHtml(item.title)}</button>`).join('')}
       </nav>
       <section class="panel mp2i-content">
         <h2>${escapeHtml(lesson.title)}</h2>
@@ -316,14 +335,14 @@ function renderMp2i() {
     </article>`;
   }).join('')}
         </section>
-        <h3>Éditeur C</h3>
+        <h3>Éditeur ${language}</h3>
         <p id="mp2i-selected-exercise" role="status">Exemple du cours</p>
         <p class="muted">Modifie le code puis exécute-le. Le code et les réponses ne sont pas sauvegardés.</p>
-        <label for="mp2i-code">Code C</label>
+        <label for="mp2i-code">Code ${language}</label>
         <textarea id="mp2i-code" class="mp2i-code" rows="14" maxlength="20000" spellcheck="false">${escapeHtml(lesson.code)}</textarea>
-        <label for="mp2i-input">Entrée standard facultative (pour scanf, par exemple)</label>
+        <label for="mp2i-input">Entrée standard facultative (pour ${isOcaml ? 'read_line' : 'scanf'}, par exemple)</label>
         <textarea id="mp2i-input" rows="2" maxlength="4000" spellcheck="false"></textarea>
-        <p class="muted">Compilation et exécution sur cet appareil, sans envoyer ton code au serveur. Premier chargement : environ 95 Mo ; compatible avec les navigateurs récents. L’exécution est arrêtée après 8 secondes.</p>
+        <p class="muted">${isOcaml ? 'Interprétation' : 'Compilation et exécution'} sur cet appareil, sans envoyer ton code au serveur. ${isOcaml ? 'Premier chargement : environ 5 Mo et des bibliothèques selon les besoins.' : 'Premier chargement : environ 95 Mo.'} Compatible avec les navigateurs récents. L’exécution est arrêtée après 8 secondes.</p>
         <div class="mp2i-actions"><button type="button" class="button button-primary" id="mp2i-run">Compiler et exécuter</button>
           <button type="button" class="button" id="mp2i-cancel" disabled>Arrêter</button>
           <button type="button" class="button" id="mp2i-reset">Réinitialiser le code</button></div>
@@ -333,7 +352,13 @@ function renderMp2i() {
       </section>
     </div>`);
 
+  document.querySelector('#mp2i-back').addEventListener('click', () => {
+    if (code.value !== editorTemplate && !window.confirm('Quitter ce langage ? Le code non sauvegardé sera perdu.')) return;
+    state.mp2iLanguage = null;
+    renderMp2i();
+  });
   document.querySelectorAll('[data-lesson]').forEach(button => button.addEventListener('click', () => {
+    if (code.value !== editorTemplate && !window.confirm('Changer de chapitre ? Le code non sauvegardé sera perdu.')) return;
     state.mp2iLesson = Number(button.dataset.lesson);
     renderMp2i();
   }));
@@ -367,7 +392,7 @@ function renderMp2i() {
       return;
     }
     if (code.value !== editorTemplate && !window.confirm('Remplacer le code actuel par un nouveau programme ?')) return;
-    editorTemplate = '#include <stdio.h>\n\nint main(void) {\n    \n    return 0;\n}';
+    editorTemplate = isOcaml ? '(* Écris ton programme ici. *)\n' : '#include <stdio.h>\n\nint main(void) {\n    \n    return 0;\n}';
     code.value = editorTemplate;
     input.value = exercise[4] || '';
     output.textContent = '';
@@ -389,7 +414,7 @@ function renderMp2i() {
   cancel.addEventListener('click', () => finish('Exécution arrêtée.'));
   run.addEventListener('click', () => {
     if (!code.value.trim()) {
-      status.textContent = 'Saisis un programme C avant de le lancer.';
+      status.textContent = `Saisis un programme ${language} avant de le lancer.`;
       return;
     }
     if (!window.Worker || !window.WebAssembly) {
@@ -399,13 +424,26 @@ function renderMp2i() {
     output.textContent = '';
     run.disabled = true;
     cancel.disabled = false;
-    status.textContent = 'Chargement du compilateur et compilation…';
+    status.textContent = isOcaml ? 'Chargement de l’interpréteur…' : 'Chargement du compilateur et compilation…';
     try {
-      const worker = new Worker('/mp2i-worker.js', { type: 'module' });
+      const worker = isOcaml ? new Worker('/ocaml-runtime/worker-entry.js') : new Worker('/mp2i-worker.js', { type: 'module' });
       state.mp2iWorker = worker;
-      state.mp2iTimer = setTimeout(() => finish('Compilation interrompue : délai de 120 secondes dépassé.'), 120000);
+      state.mp2iTimer = setTimeout(() => finish('Chargement interrompu : délai de 120 secondes dépassé.'), 120000);
       worker.onmessage = event => {
         const result = event.data;
+        if (isOcaml) {
+          if (result[0] === 'ready') {
+            clearTimeout(state.mp2iTimer);
+            state.mp2iTimer = setTimeout(() => finish('Programme arrêté : limite de 8 secondes dépassée.'), 8000);
+            status.textContent = 'Exécution en cours…';
+            worker.postMessage({ code: code.value, input: input.value });
+          } else if (result[0] === 'result') {
+            const [, exitCode, , , outcome, combined, diagnostics] = result;
+            output.textContent = [combined || diagnostics, outcome].filter(Boolean).join('\n') || '(aucune sortie)';
+            finish(exitCode === 0 ? 'Exécution terminée.' : 'Analyse ou exécution échouée.');
+          }
+          return;
+        }
         if (result.stage === 'run') {
           clearTimeout(state.mp2iTimer);
           state.mp2iTimer = setTimeout(() => finish('Programme arrêté : limite de 8 secondes dépassée.'), 8000);
@@ -416,7 +454,7 @@ function renderMp2i() {
         }
       };
       worker.onerror = () => finish('Impossible de charger ou d’exécuter le compilateur. Vérifie la connexion et réessaie.');
-      worker.postMessage({ source: code.value, stdin: input.value });
+      if (!isOcaml) worker.postMessage({ source: code.value, stdin: input.value });
     } catch (error) {
       finish(`Impossible de démarrer le compilateur : ${error.message}`);
     }

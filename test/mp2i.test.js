@@ -41,6 +41,59 @@ test('chaque chapitre comprend une synthèse et dix exercices progressifs corrig
   }
 });
 
+test('le parcours OCaml comprend six chapitres et soixante exercices corrigés', () => {
+  const content = fs.readFileSync(path.join(__dirname, '..', 'public', 'mp2i-ocaml.js'), 'utf8');
+  const { lessons, curriculum } = vm.runInNewContext(`${content}\n({ lessons: mp2iOcamlLessons, curriculum: mp2iOcamlCurriculum })`);
+  assert.equal(lessons.length, 6);
+  assert.equal(curriculum.length, lessons.length);
+  for (const [index, chapter] of curriculum.entries()) {
+    const lesson = lessons[index];
+    assert.ok(lesson.title && lesson.explanation && lesson.code && lesson.question && lesson.feedback && lesson.challenge && lesson.solution);
+    assert.equal(lesson.choices.length, 3);
+    assert.ok(Number.isInteger(lesson.answer) && lesson.answer >= 0 && lesson.answer < lesson.choices.length);
+    assert.ok(chapter.synthesis.length >= 4);
+    for (const [title, text] of chapter.synthesis) assert.ok(title && text);
+    assert.equal(chapter.exercises.length, 10);
+    assert.equal(chapter.exercises.filter(exercise => exercise[0] === 'q').length, 6);
+    assert.equal(chapter.exercises.filter(exercise => exercise[0] === 'code').length, 4);
+    for (const exercise of chapter.exercises) {
+      if (exercise[0] === 'q') {
+        assert.ok(exercise[1] && exercise[4]);
+        assert.equal(exercise[2].length, 3);
+        assert.ok(Number.isInteger(exercise[3]) && exercise[3] >= 0 && exercise[3] < exercise[2].length);
+      } else {
+        assert.equal(exercise[0], 'code');
+        assert.ok(exercise[1] && exercise[2] && exercise[3]);
+      }
+    }
+  }
+});
+
+test('les ressources OCaml sont isolées et seules les ressources autorisées sont servies', async () => {
+  const app = createApp({ databasePath: ':memory:' });
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  try {
+    for (const url of ['/mp2i-ocaml.js', '/ocaml-runtime/worker-entry.js', '/ocaml-runtime/worker.js', '/ocaml-runtime/stdlib/stdlib.cmi', '/ocaml-runtime/libs/manifest.txt']) {
+      const response = await fetch(base + url);
+      assert.equal(response.status, 200, url);
+      if (url.startsWith('/ocaml-runtime/')) {
+        const csp = response.headers.get('content-security-policy');
+        assert.ok(csp.includes(`connect-src ${base}/ocaml-runtime/`), csp);
+        assert.ok(!csp.includes("connect-src 'self'"), csp);
+      }
+      await response.arrayBuffer();
+    }
+    for (const url of ['/ocaml-runtime/package.json', '/ocaml-runtime/libs/not-an-asset.js', '/ocaml-runtime/stdlib%2fstdlib.cmi']) {
+      const response = await fetch(base + url);
+      assert.notEqual(response.status, 200, url);
+    }
+  } finally {
+    await new Promise((resolve, reject) => app.server.close(error => error ? reject(error) : resolve()));
+    await app.close();
+  }
+});
+
 test('le compilateur et ses composants sont servis avec les types et la politique attendus', async () => {
   const app = createApp({ databasePath: ':memory:' });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));

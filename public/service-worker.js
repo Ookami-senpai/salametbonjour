@@ -1,10 +1,11 @@
 'use strict';
 
-const CACHE_NAME = 'francais-plus-shell-v9';
+const CACHE_NAME = 'francais-plus-shell-v10';
 const SHELL_FILES = [
   '/',
   '/app.js',
   '/mp2i.js',
+  '/mp2i-ocaml.js',
   '/style.css',
   '/manifest.webmanifest',
   '/icon.svg',

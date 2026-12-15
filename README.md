@@ -14,7 +14,7 @@ Français+ est une application progressive d’apprentissage du français destin
 - Expression écrite avec un retour de démonstration limité ou une correction par IA si un fournisseur est configuré.
 - Professeur conversationnel avec plusieurs modes. Sans service IA, un secours pédagogique reconnaît quelques erreurs ciblées et annonce clairement ses limites.
 - Historique du professeur supprimable dans les paramètres.
-- Rubrique Informatique MP2I : six synthèses de cours C et dix exercices progressifs par chapitre, avec questions corrigées, propositions de solutions et exécution locale dans le navigateur.
+- Rubrique Informatique MP2I : deux parcours C et OCaml, chacun avec six chapitres, des synthèses et dix exercices progressifs corrigés par chapitre, et exécution locale dans le navigateur.
 
 Les contenus s’inspirent du CECRL sans reprendre de sujets officiels. Ils ne constituent pas une certification. La reconnaissance de la prononciation n’est pas évaluée dans cette version.
 
@@ -27,7 +27,7 @@ Les contenus s’inspirent du CECRL sans reprendre de sujets officiels. Ils ne c
 
 Installez les dépendances avec `npm ci` avant le premier démarrage. Les comptes sont stockés dans `data/app.sqlite`. Pour exécuter les tests : `npm test`.
 
-La rubrique MP2I utilise un compilateur C/WebAssembly téléchargé à la demande (environ 95 Mo la première fois). Le code et l’entrée restent dans le navigateur ; ils ne sont ni envoyés au serveur ni enregistrés. La compilation est limitée à 120 secondes et l’exécution à 8 secondes ; l’environnement WASI ne reproduit pas toutes les fonctionnalités d’un ordinateur natif. Les exercices et leur progression ne sont pas sauvegardés et n’alimentent pas les statistiques de français.
+La rubrique MP2I utilise un compilateur C/WebAssembly téléchargé à la demande (environ 95 Mo la première fois) et un interpréteur OCaml dans un worker isolé (environ 5 Mo, plus les bibliothèques nécessaires). Le code et l’entrée restent dans le navigateur ; ils ne sont ni envoyés au serveur ni enregistrés. Le chargement est limité à 120 secondes et l’exécution à 8 secondes. L’environnement WASI pour C et le toplevel OCaml dans le navigateur ne reproduisent pas toutes les fonctionnalités d’un ordinateur natif. Le toplevel OCaml affiche aussi les types et valeurs des définitions ; il utilise OCaml 5.5.1. Les exercices et leur progression ne sont pas sauvegardés et n’alimentent pas les statistiques de français. L’interpréteur est fourni par `@live-codes/ocaml` ; ses licences et mentions tierces se trouvent dans ce paquet.
 
 Les nouvelles tables du profil et de la mémoire pédagogique sont créées de façon additive au démarrage. Les tables `users`, `sessions` et `progress` existantes ne sont ni supprimées ni réinitialisées.
 

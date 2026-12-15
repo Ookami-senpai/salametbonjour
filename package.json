@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",
+    "@live-codes/ocaml": "0.2.0",
     "browsercc": "0.1.1",
     "pg": "8.23.1"
   }

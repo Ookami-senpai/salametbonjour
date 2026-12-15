@@ -19,6 +19,7 @@ const publicFiles = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/mp2i.js': ['mp2i.js', 'text/javascript; charset=utf-8'],
+  '/mp2i-ocaml.js': ['mp2i-ocaml.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/service-worker.js': ['service-worker.js', 'text/javascript; charset=utf-8'],
@@ -205,6 +206,33 @@ function createApp({
       const url = new URL(req.url, 'http://localhost');
       if (req.method === 'GET' && url.pathname === '/health') {
         return json(res, 200, { ok: true });
+      }
+      const ocamlAsset = /^\/ocaml-runtime\/(worker-entry\.js|worker\.js|(?:stdlib|libs)\/[a-zA-Z0-9_.-]+\.(?:cmi|cma|txt))$/.exec(url.pathname);
+      if (req.method === 'GET' && ocamlAsset) {
+        const host = req.headers.host;
+        if (!host || !/^(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::\d{1,5})?$/.test(host)) {
+          return json(res, 400, { error: 'Hôte invalide.' });
+        }
+        const forwardedProtocol = req.headers['x-forwarded-proto'];
+        const protocol = req.socket.encrypted || forwardedProtocol === 'https' ? 'https' : 'http';
+        const assetSource = `${protocol}://${host}/ocaml-runtime/`;
+        res.setHeader('Content-Security-Policy', `default-src 'none'; script-src ${assetSource} 'unsafe-eval'; connect-src ${assetSource}`);
+        const file = path.join(__dirname, 'node_modules', '@live-codes', 'ocaml', 'assets', 'interpreter', ocamlAsset[1]);
+        const stream = fs.createReadStream(file);
+        stream.on('open', () => {
+          res.writeHead(200, {
+            'Content-Type': ocamlAsset[1].endsWith('.js') ? 'text/javascript; charset=utf-8' : 'application/octet-stream',
+            'Cache-Control': 'public, max-age=86400'
+          });
+          stream.pipe(res);
+        });
+        stream.on('error', error => {
+          console.error('Erreur de chargement de l’interpréteur OCaml :', error);
+          if (!res.headersSent) json(res, error.code === 'ENOENT' ? 404 : 500, { error: 'Ressource OCaml indisponible.' });
+          else res.destroy(error);
+        });
+        res.on('close', () => stream.destroy());
+        return;
       }
       if (req.method === 'GET' && compilerFiles[url.pathname]) {
         const [file, type] = compilerFiles[url.pathname];
