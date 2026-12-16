@@ -84,6 +84,29 @@ test('chaque langage propose dix questions avancées avec une correction exploit
   }
 });
 
+test('les ateliers de lecture proposent des programmes complets et des étapes guidées', () => {
+  const content = fs.readFileSync(path.join(__dirname, '..', 'public', 'mp2i-analysis.js'), 'utf8');
+  const workshops = vm.runInNewContext(`${content}\nmp2iAnalysis`);
+  for (const language of ['c', 'ocaml']) {
+    assert.equal(workshops[language].length, 2, language);
+    for (const program of workshops[language]) {
+      assert.ok(program.title && program.summary && program.output);
+      const lineCount = program.code.split('\n').length;
+      assert.ok(lineCount >= 25, `${language}: programme trop court`);
+      assert.equal(program.steps.length, 5);
+      for (const step of program.steps) {
+        assert.ok(step.title && step.question && step.hint && step.explanation);
+        assert.equal(step.choices.length, 3);
+        assert.equal(new Set(step.choices).size, 3);
+        assert.ok(step.choices.every(choice => typeof choice === 'string' && choice.trim()));
+        assert.ok(Number.isInteger(step.answer) && step.answer >= 0 && step.answer < step.choices.length);
+        assert.ok(Number.isInteger(step.lines[0]) && Number.isInteger(step.lines[1]));
+        assert.ok(step.lines[0] >= 1 && step.lines[1] >= step.lines[0] && step.lines[1] <= lineCount);
+      }
+    }
+  }
+});
+
 test('les ressources OCaml sont isolées et seules les ressources autorisées sont servies', async () => {
   const app = createApp({ databasePath: ':memory:' });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
@@ -118,7 +141,7 @@ test('le compilateur et ses composants sont servis avec les types et la politiqu
     assert.equal(worker.status, 200);
     assert.match(worker.headers.get('content-security-policy'), /wasm-unsafe-eval/);
     assert.match(await worker.text(), /compileC/);
-    for (const url of ['/mp2i.js', '/compiler/index.js', '/compiler/clang.js', '/compiler/lld.js', '/wasi/index.js', '/wasi/wasi.js']) {
+    for (const url of ['/mp2i.js', '/mp2i-analysis.js', '/compiler/index.js', '/compiler/clang.js', '/compiler/lld.js', '/wasi/index.js', '/wasi/wasi.js']) {
       const response = await fetch(base + url);
       assert.equal(response.status, 200, url);
       assert.match(response.headers.get('content-type'), /javascript/, url);

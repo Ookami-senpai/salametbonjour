@@ -20,6 +20,9 @@ const state = {
   voiceControl: null,
   mp2iLanguage: null,
   mp2iAdvanced: false,
+  mp2iAnalysis: false,
+  mp2iAnalysisIndex: 0,
+  mp2iEditorExample: null,
   mp2iLesson: 0,
   mp2iWorker: null,
   mp2iTimer: null,
@@ -280,6 +283,9 @@ function renderMp2i() {
       state.mp2iLanguage = button.dataset.mp2iLanguage;
       state.mp2iLesson = 0;
       state.mp2iAdvanced = false;
+      state.mp2iAnalysis = false;
+      state.mp2iAnalysisIndex = 0;
+      state.mp2iEditorExample = null;
       renderMp2i();
     }));
     return;
@@ -291,8 +297,13 @@ function renderMp2i() {
     renderMp2iAdvanced(language, isOcaml ? mp2iOcamlAdvancedQuiz : mp2iAdvancedQuiz);
     return;
   }
+  if (state.mp2iAnalysis) {
+    renderMp2iAnalysis(language, mp2iAnalysis[state.mp2iLanguage]);
+    return;
+  }
   const lesson = lessons[state.mp2iLesson];
   const curriculum = chapters[state.mp2iLesson];
+  const editorExample = state.mp2iEditorExample;
   shell(`${pageHeading('PARCOURS INFORMATIQUE', `Réviser ${language} en MP2I`, 'Comprendre, s’entraîner et expérimenter étape par étape.')}
     <button type="button" class="button button-secondary mp2i-back" id="mp2i-back">← Choisir un langage</button>
     <div class="mp2i-layout">
@@ -300,6 +311,7 @@ function renderMp2i() {
         <h2>Parcours débutant</h2>
         ${lessons.map((item, index) => `<button type="button" class="mp2i-lesson-button ${index === state.mp2iLesson ? 'active' : ''}" data-lesson="${index}" ${index === state.mp2iLesson ? 'aria-current="true"' : ''}>${escapeHtml(item.title)}</button>`).join('')}
         <button type="button" class="mp2i-lesson-button mp2i-advanced-link" id="mp2i-advanced">Défi avancé · 10 questions</button>
+        <button type="button" class="mp2i-lesson-button mp2i-advanced-link" id="mp2i-analysis">Décortiquer du code · 2 ateliers</button>
       </nav>
       <section class="panel mp2i-content">
         <h2>${escapeHtml(lesson.title)}</h2>
@@ -343,10 +355,10 @@ function renderMp2i() {
   }).join('')}
         </section>
         <h3>Éditeur ${language}</h3>
-        <p id="mp2i-selected-exercise" role="status">Exemple du cours</p>
+        <p id="mp2i-selected-exercise" role="status">${editorExample ? `Atelier : ${escapeHtml(editorExample.title)}` : 'Exemple du cours'}</p>
         <p class="muted">Modifie le code puis exécute-le. Le code et les réponses ne sont pas sauvegardés.</p>
         <label for="mp2i-code">Code ${language}</label>
-        <textarea id="mp2i-code" class="mp2i-code" rows="14" maxlength="20000" spellcheck="false">${escapeHtml(lesson.code)}</textarea>
+        <textarea id="mp2i-code" class="mp2i-code" rows="14" maxlength="20000" spellcheck="false">${escapeHtml(editorExample ? editorExample.code : lesson.code)}</textarea>
         <label for="mp2i-input">Entrée standard facultative (pour ${isOcaml ? 'read_line' : 'scanf'}, par exemple)</label>
         <textarea id="mp2i-input" rows="2" maxlength="4000" spellcheck="false"></textarea>
         <p class="muted">${isOcaml ? 'Interprétation' : 'Compilation et exécution'} sur cet appareil, sans envoyer ton code au serveur. ${isOcaml ? 'Premier chargement : environ 5 Mo et des bibliothèques selon les besoins.' : 'Premier chargement : environ 95 Mo.'} Compatible avec les navigateurs récents. L’exécution est arrêtée après 8 secondes.</p>
@@ -369,8 +381,15 @@ function renderMp2i() {
     state.mp2iAdvanced = true;
     renderMp2i();
   });
+  document.querySelector('#mp2i-analysis').addEventListener('click', () => {
+    if (code.value !== editorTemplate && !window.confirm('Ouvrir l’atelier ? Le code non sauvegardé sera perdu.')) return;
+    state.mp2iAnalysis = true;
+    state.mp2iEditorExample = null;
+    renderMp2i();
+  });
   document.querySelectorAll('[data-lesson]').forEach(button => button.addEventListener('click', () => {
     if (code.value !== editorTemplate && !window.confirm('Changer de chapitre ? Le code non sauvegardé sera perdu.')) return;
+    state.mp2iEditorExample = null;
     state.mp2iLesson = Number(button.dataset.lesson);
     renderMp2i();
   }));
@@ -387,7 +406,7 @@ function renderMp2i() {
   const cancel = document.querySelector('#mp2i-cancel');
   const status = document.querySelector('#mp2i-status');
   const output = document.querySelector('#mp2i-output');
-  let editorTemplate = lesson.code;
+  let editorTemplate = editorExample ? editorExample.code : lesson.code;
   document.querySelectorAll('[data-mp2i-exercise]').forEach(form => form.addEventListener('submit', event => {
     event.preventDefault();
     const exercise = curriculum.exercises[Number(form.dataset.mp2iExercise)];
@@ -471,6 +490,93 @@ function renderMp2i() {
       finish(`Impossible de démarrer le compilateur : ${error.message}`);
     }
   });
+}
+
+function renderMp2iAnalysis(language, programs) {
+  const program = programs[state.mp2iAnalysisIndex];
+  let stepIndex = 0;
+  const answers = new Array(program.steps.length).fill(null);
+  shell(`${pageHeading('ATELIER INFORMATIQUE MP2I', `Décortiquer du code ${language}`, 'Observe le programme, prédis son comportement et construis progressivement ton raisonnement.')}
+    <button type="button" class="button button-secondary mp2i-back" id="mp2i-analysis-back">← Retour aux chapitres ${language}</button>
+    <section class="panel mp2i-content">
+      <h2>Choisir un programme</h2>
+      <div class="mp2i-analysis-nav" aria-label="Programmes à analyser">
+        ${programs.map((item, index) => `<button type="button" class="button button-secondary ${index === state.mp2iAnalysisIndex ? 'active' : ''}" data-analysis-program="${index}" ${index === state.mp2iAnalysisIndex ? 'aria-current="true"' : ''}>${escapeHtml(item.title)}</button>`).join('')}
+      </div>
+      <h2>${escapeHtml(program.title)}</h2>
+      <p>${escapeHtml(program.summary)}</p>
+      <p class="muted">Les lignes surlignées sont des repères pour la question courante, pas une exécution pas à pas. Les réponses ne sont pas sauvegardées si tu quittes cet atelier ou changes de programme.</p>
+      <pre class="mp2i-trace-code" id="mp2i-trace-code" tabindex="0" aria-label="Programme numéroté"></pre>
+      <div id="mp2i-analysis-step"></div>
+      <div class="mp2i-actions">
+        <button type="button" class="button button-secondary" id="mp2i-analysis-previous">Étape précédente</button>
+        <button type="button" class="button button-secondary" id="mp2i-analysis-next">Étape suivante</button>
+        <button type="button" class="button button-primary" id="mp2i-analysis-editor">Ouvrir le programme dans l’éditeur</button>
+      </div>
+    </section>`);
+
+  const codeView = document.querySelector('#mp2i-trace-code');
+  const stepView = document.querySelector('#mp2i-analysis-step');
+  const previous = document.querySelector('#mp2i-analysis-previous');
+  const next = document.querySelector('#mp2i-analysis-next');
+  function showStep() {
+    const step = program.steps[stepIndex];
+    codeView.innerHTML = program.code.split('\n').map((line, index) =>
+      `<span class="mp2i-trace-line ${index + 1 >= step.lines[0] && index + 1 <= step.lines[1] ? 'active' : ''}"><span class="mp2i-trace-number">${index + 1}</span>${escapeHtml(line)}</span>`).join('');
+    stepView.innerHTML = `<section aria-labelledby="mp2i-analysis-title">
+      <h3 id="mp2i-analysis-title">Étape ${stepIndex + 1} sur ${program.steps.length} · ${escapeHtml(step.title)}</h3>
+      <p class="muted">Repère : lignes ${step.lines[0]} à ${step.lines[1]}.</p>
+      <form id="mp2i-analysis-form">
+        <fieldset><legend>${escapeHtml(step.question)}</legend>
+          ${step.choices.map((choice, index) => `<label class="mp2i-choice"><input type="radio" name="choice" value="${index}" required ${answers[stepIndex] === index ? 'checked' : ''}> ${escapeHtml(choice)}</label>`).join('')}
+        </fieldset>
+        <details class="mp2i-solution"><summary>Afficher un indice</summary><p>${escapeHtml(step.hint)}</p></details>
+        <button type="submit" class="button button-secondary">Vérifier ma réponse</button>
+        <p id="mp2i-analysis-feedback" class="feedback" role="status"></p>
+      </form>
+    </section>`;
+    const form = document.querySelector('#mp2i-analysis-form');
+    const feedback = document.querySelector('#mp2i-analysis-feedback');
+    function showFeedback(answer) {
+      const correct = answer === step.answer;
+      feedback.className = `feedback ${correct ? 'feedback-success' : 'feedback-info'}`;
+      feedback.textContent = `${correct ? 'Bonne réponse !' : 'À revoir.'} Réponse : ${step.choices[step.answer]}. ${step.explanation}`;
+    }
+    if (answers[stepIndex] !== null) showFeedback(answers[stepIndex]);
+    form.addEventListener('change', () => {
+      answers[stepIndex] = null;
+      feedback.textContent = '';
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const answer = Number(new FormData(form).get('choice'));
+      answers[stepIndex] = answer;
+      showFeedback(answer);
+    });
+    previous.disabled = stepIndex === 0;
+    next.disabled = stepIndex === program.steps.length - 1;
+  }
+  previous.addEventListener('click', () => { stepIndex -= 1; showStep(); });
+  next.addEventListener('click', () => { stepIndex += 1; showStep(); });
+  document.querySelector('#mp2i-analysis-back').addEventListener('click', () => {
+    state.mp2iAnalysis = false;
+    renderMp2i();
+  });
+  document.querySelectorAll('[data-analysis-program]').forEach(button => button.addEventListener('click', () => {
+    const index = Number(button.dataset.analysisProgram);
+    if (index === state.mp2iAnalysisIndex) return;
+    state.mp2iAnalysisIndex = index;
+    renderMp2i();
+  }));
+  document.querySelector('#mp2i-analysis-editor').addEventListener('click', () => {
+    state.mp2iEditorExample = { title: program.title, code: program.code };
+    state.mp2iAnalysis = false;
+    renderMp2i();
+    const editor = document.querySelector('#mp2i-code');
+    editor.focus();
+    editor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  showStep();
 }
 
 function renderMp2iAdvanced(language, questions) {

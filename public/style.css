@@ -233,6 +233,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--sky); }
 .mp2i-back { margin-bottom: 18px; }
 .mp2i-advanced-link { margin-top: 12px; font-weight: 700; border: 1px solid var(--line); }
 .mp2i-quiz-code { overflow: auto; padding: 12px; background: #f4f6fa; border-radius: 9px; font: 13px/1.6 ui-monospace, Consolas, monospace; }
+.mp2i-trace-code { overflow: auto; max-height: 600px; padding: 12px 0; background: #f4f6fa; border-radius: 9px; font: 13px/1.6 ui-monospace, Consolas, monospace; }
+.mp2i-trace-line { display: block; min-width: max-content; padding: 0 14px; white-space: pre; }
+.mp2i-trace-line.active { background: #f8e4ed; border-left: 3px solid var(--rose-dark); padding-left: 11px; }
+.mp2i-trace-number { display: inline-block; width: 3em; color: #657187; user-select: none; }
+.mp2i-analysis-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.mp2i-analysis-nav .active { background: var(--rose-soft); color: var(--rose-dark); }
 .mp2i-layout { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 18px; align-items: start; }
 .mp2i-menu, .mp2i-content { padding: 22px; }
 .mp2i-menu h2, .mp2i-content h2 { font-size: 19px; }

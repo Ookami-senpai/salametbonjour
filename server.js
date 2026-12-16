@@ -20,6 +20,7 @@ const publicFiles = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/mp2i.js': ['mp2i.js', 'text/javascript; charset=utf-8'],
   '/mp2i-ocaml.js': ['mp2i-ocaml.js', 'text/javascript; charset=utf-8'],
+  '/mp2i-analysis.js': ['mp2i-analysis.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
   '/service-worker.js': ['service-worker.js', 'text/javascript; charset=utf-8'],
